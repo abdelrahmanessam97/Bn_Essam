@@ -2,14 +2,1701 @@ openapi: 3.0.3
 info:
   title: Profile2 Backend API
   version: 1.0.0
+  description: |
+    REST API for the Profile2 portfolio website, admin web portal, and admin mobile app.
+
+    Error responses are translated into the language requested by the client.
+    Choose the language with the query parameter `lang`, for example `?lang=ar`,
+    or with the `Accept-Language` header. The query parameter takes priority.
+    Only enabled languages from `/api/languages` are used. If the requested
+    language is unavailable, the default language is used. Error messages can be
+    translated for additional languages by adding keys such as
+    `errors.auth.invalidCredentials` to that language's `translations`.
+
+    Record IDs are sent as path parameters, for example `/api/projects/{id}`.
+    Tokens are sent in headers, never in the request body or the URL:
+    `Authorization: Bearer <accessToken>`, `X-Refresh-Token`, and `X-Device-Token`.
+    The password reset code is sent in the reset request body as `otp`.
+    Filters and page numbers are sent as query parameters.
 servers:
   - url: http://localhost:5000
+    description: Local development server
+tags:
+  - name: Health
+    description: Service health and database connectivity checks
+  - name: Auth
+    description: Admin authentication, session refresh, logout, and password recovery
+  - name: Profile
+    description: Signed-in admin profile and password management
+  - name: Content
+    description: Website sections, copy, spacing, visibility, and links
+  - name: Theme
+    description: Colors, presets, motion, scroll, cursor, and 3D settings
+  - name: Definitions
+    description: Reusable animation, color, and media registry tokens
+  - name: Languages
+    description: Supported languages, RTL/LTR direction, and translations
+  - name: Projects
+    description: Portfolio projects, ordering, visibility, and gallery photos
+  - name: Media
+    description: Cloudinary uploads for images, logos, avatars, project photos, and résumé files
+  - name: Messages
+    description: Contact form submissions and the admin inbox
+  - name: Notifications
+    description: Admin notifications, unread count, and push notification devices
+x-realtime:
+  admin: |
+    ## Realtime events (Socket.IO)
+
+    Connect to the `/admin` namespace on the API server, for example
+    `http://localhost:5000/admin`, and send the access token in `auth`:
+
+    ```js
+    const socket = io("http://localhost:5000/admin", { auth: { token: accessToken } });
+    ```
+
+    A missing, expired, or revoked token is rejected with `connect_error`.
+    The server disconnects the socket when the access token expires and after
+    logout, a password change, or a password reset. Reconnect with a new token.
+
+    | Event | Sent when | Payload |
+    | --- | --- | --- |
+    | `notification:new` | A contact message arrives and in-app notifications are on | `{ notification: Notification, unreadCount: number }` |
+    | `content:updated` | Website content or theme settings are saved | `{ resource: "content" \| "theme", updatedAt: string }` |
+
+    `notification` has the same fields as an item from `GET /notifications`.
+  web: |
+    ## Realtime events (Socket.IO)
+
+    Connect to the API server, for example `http://localhost:5000`. No token is needed.
+
+    ```js
+    const socket = io("http://localhost:5000");
+    ```
+
+    | Event | Sent when | Payload |
+    | --- | --- | --- |
+    | `content:updated` | Website content or theme settings are saved | `{ resource: "content" \| "theme", updatedAt: string }` |
+
+    The event contains no content. Request `/api/web/content` or `/api/web/theme` again after receiving it.
 paths:
   /api/health:
     get:
       tags: [Health]
-      summary: Check API health status
+      summary: Check API and database health status
       operationId: getHealth
       responses:
         "200":
           description: API is healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+        "403":
+          $ref: "#/components/responses/ForbiddenError"
+
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: Sign in as admin
+      operationId: loginAdmin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginResponse"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "429":
+          $ref: "#/components/responses/RateLimitError"
+
+  /api/auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Issue a new access token and refresh token
+      description: Send the refresh token in the `X-Refresh-Token` header.
+      operationId: refreshSession
+      security:
+        - refreshToken: []
+      responses:
+        "200":
+          description: Session refreshed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RefreshResponse"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+
+  /api/auth/logout:
+    post:
+      tags: [Auth]
+      summary: Sign out and revoke the access token and refresh tokens
+      description: "Send the access token as Authorization: Bearer <accessToken>, the refresh token in the X-Refresh-Token header, or both. Logout invalidates access tokens issued before it, so protected routes reject them afterwards."
+      operationId: logoutAdmin
+      security:
+        - bearerAuth: []
+        - refreshToken: []
+        - {}
+      responses:
+        "200":
+          description: Logged out successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+
+  /api/auth/forgot-password:
+    post:
+      tags: [Auth]
+      summary: Request a password reset code
+      description: Sends a 6-digit code by email when the account exists. The response is the same when the email is unknown.
+      operationId: forgotPassword
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ForgotPasswordRequest"
+      responses:
+        "200":
+          description: Reset code sent if the account exists
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/RateLimitError"
+
+  /api/auth/reset-password:
+    post:
+      tags: [Auth]
+      summary: Reset password using the emailed code
+      description: This request does not send another email and does not need the account email. Send the 6-digit code from the earlier email and the new password in the JSON body. The code works once.
+      operationId: resetPassword
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResetPasswordRequest"
+      responses:
+        "200":
+          description: Password reset successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/RateLimitError"
+
+  /api/profile:
+    get:
+      tags: [Profile]
+      summary: Get signed-in admin profile
+      operationId: getProfile
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Admin profile retrieved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProfileResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+    patch:
+      tags: [Profile]
+      summary: Update signed-in admin profile
+      operationId: updateProfile
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateProfileRequest"
+      responses:
+        "200":
+          description: Admin profile updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProfileResponse"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+
+  /api/profile/password:
+    patch:
+      tags: [Profile]
+      summary: Change signed-in admin password
+      operationId: changePassword
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangePasswordRequest"
+      responses:
+        "200":
+          description: Password changed successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+
+  /api/content:
+    get:
+      tags: [Content]
+      summary: Get public website content and sections
+      responses:
+        "200":
+          description: Website content retrieved
+    patch:
+      tags: [Content]
+      summary: Update website content
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Website content updated
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+
+  /api/content/sections/reorder:
+    put:
+      tags: [Content]
+      summary: Reorder website sections
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sectionIds]
+              properties:
+                sectionIds:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        "200":
+          description: Sections reordered
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+
+  /api/content/sections/{sectionId}:
+    get:
+      tags: [Content]
+      summary: Get one website section
+      parameters:
+        - in: path
+          name: sectionId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Section retrieved
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+    patch:
+      tags: [Content]
+      summary: Update one website section
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: sectionId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Section updated
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+
+  /api/theme:
+    get:
+      tags: [Theme]
+      summary: Get public theme, presets, motion, scroll, cursor, and 3D settings
+      responses:
+        "200":
+          description: Theme settings retrieved
+    patch:
+      tags: [Theme]
+      summary: Update theme colors and motion settings
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Theme updated
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+
+  /api/theme/presets/{presetId}:
+    post:
+      tags: [Theme]
+      summary: Apply a saved theme preset
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: presetId
+          required: true
+          schema:
+            type: string
+            example: cyber
+      responses:
+        "200":
+          description: Preset applied
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+
+  /api/definitions:
+    get:
+      tags: [Definitions]
+      summary: List registry definitions
+      parameters:
+        - in: query
+          name: category
+          required: false
+          schema:
+            type: string
+        - $ref: "#/components/parameters/PageQuery"
+        - $ref: "#/components/parameters/LimitQuery"
+      responses:
+        "200":
+          description: Definitions retrieved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaginatedResponse"
+    post:
+      tags: [Definitions]
+      summary: Create a definition
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [category, key, label]
+              properties:
+                category:
+                  type: string
+                key:
+                  type: string
+                label:
+                  type: string
+                meta:
+                  type: string
+                value:
+                  type: string
+                  nullable: true
+      responses:
+        "201":
+          description: Definition created
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+
+  /api/definitions/{id}:
+    patch:
+      tags: [Definitions]
+      summary: Update a definition
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Definition updated
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+    delete:
+      tags: [Definitions]
+      summary: Delete a definition
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Definition deleted
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+
+  /api/languages:
+    get:
+      tags: [Languages]
+      summary: List supported languages
+      description: >-
+        The public website list includes `translations`. The admin and mobile
+        lists leave them out; get one language by code to read them.
+      parameters:
+        - $ref: "#/components/parameters/PageQuery"
+        - $ref: "#/components/parameters/LimitQuery"
+      responses:
+        "200":
+          description: Languages retrieved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaginatedResponse"
+    post:
+      tags: [Languages]
+      summary: Add a new language
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              description: >-
+                Only `code` is required. Missing names, direction, and
+                translations are filled in automatically.
+              required: [code]
+              properties:
+                code:
+                  type: string
+                  example: fr
+                name:
+                  type: string
+                  example: French
+                nativeName:
+                  type: string
+                  example: Français
+                direction:
+                  type: string
+                  enum: [ltr, rtl]
+                translations:
+                  type: object
+      responses:
+        "201":
+          description: Language created
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+
+  /api/languages/options:
+    get:
+      tags: [Languages]
+      summary: List every language that can be added, for a select menu
+      description: >-
+        Returns the full list unless `page` or `limit` is sent. Paginated
+        responses also include `pagination`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: search
+          required: false
+          description: Text to find in the code, name, or native name.
+          schema:
+            type: string
+        - $ref: "#/components/parameters/PageQuery"
+        - $ref: "#/components/parameters/LimitQuery"
+      responses:
+        "200":
+          description: Language options sorted by English name
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                    example: true
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        code:
+                          type: string
+                          example: de
+                        name:
+                          type: string
+                          example: German
+                        nativeName:
+                          type: string
+                          example: Deutsch
+                        direction:
+                          type: string
+                          enum: [ltr, rtl]
+                        added:
+                          type: boolean
+                          description: Whether this language was already added
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+
+  /api/languages/{code}/translate:
+    post:
+      tags: [Languages]
+      summary: Automatically translate missing text for a language
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: code
+          required: true
+          schema:
+            type: string
+            example: fr
+      responses:
+        "200":
+          description: Missing translations added; existing text is unchanged
+        "400":
+          description: Automatic translation isn't available for this language
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+        "502":
+          description: The translation service is unavailable
+
+  /api/languages/{code}:
+    get:
+      tags: [Languages]
+      summary: Get one language and its translations
+      parameters:
+        - in: path
+          name: code
+          required: true
+          schema:
+            type: string
+            example: ar
+      responses:
+        "200":
+          description: Language retrieved
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+    patch:
+      tags: [Languages]
+      summary: Update language metadata or translations
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: code
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Language updated
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+    delete:
+      tags: [Languages]
+      summary: Delete a non-default language
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: code
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Language deleted
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+
+  /api/projects:
+    get:
+      tags: [Projects]
+      summary: List portfolio projects
+      parameters:
+        - in: query
+          name: visible
+          required: false
+          schema:
+            type: boolean
+        - in: query
+          name: scope
+          required: false
+          schema:
+            type: string
+        - $ref: "#/components/parameters/PageQuery"
+        - $ref: "#/components/parameters/LimitQuery"
+      responses:
+        "200":
+          description: Projects retrieved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaginatedResponse"
+    post:
+      tags: [Projects]
+      summary: Create a portfolio project
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title]
+              properties:
+                title:
+                  type: object
+                  required: [en]
+                  properties:
+                    en:
+                      type: string
+                    ar:
+                      type: string
+                scope:
+                  type: string
+                stack:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        "201":
+          description: Project created
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+
+  /api/projects/reorder:
+    put:
+      tags: [Projects]
+      summary: Reorder portfolio projects
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [projectIds]
+              properties:
+                projectIds:
+                  type: array
+                  items:
+                    type: string
+      responses:
+        "200":
+          description: Projects reordered
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+
+  /api/projects/{idOrSlug}:
+    get:
+      tags: [Projects]
+      summary: Get one project by ID or slug
+      parameters:
+        - in: path
+          name: idOrSlug
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Project retrieved
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+
+  /api/projects/{id}:
+    patch:
+      tags: [Projects]
+      summary: Update a project
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Project updated
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+    delete:
+      tags: [Projects]
+      summary: Delete a project
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Project deleted
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+
+  /api/media:
+    get:
+      tags: [Media]
+      summary: List uploaded media items
+      parameters:
+        - in: query
+          name: kind
+          required: false
+          schema:
+            type: string
+            enum: [image, logo, project, avatar, resume]
+        - $ref: "#/components/parameters/PageQuery"
+        - $ref: "#/components/parameters/LimitQuery"
+      responses:
+        "200":
+          description: Media items retrieved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaginatedResponse"
+
+  /api/media/resume:
+    get:
+      tags: [Media]
+      summary: Get the active résumé file record
+      responses:
+        "200":
+          description: Active résumé retrieved
+
+  /api/media/upload:
+    post:
+      tags: [Media]
+      summary: Upload an image, SVG logo, project photo, avatar, or résumé file
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                kind:
+                  type: string
+                  enum: [image, logo, project, avatar, resume]
+                  default: image
+                alt:
+                  type: string
+      responses:
+        "201":
+          description: File uploaded to Cloudinary and saved
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+
+  /api/media/{id}:
+    delete:
+      tags: [Media]
+      summary: Delete a media asset and its database record
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Media deleted
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+
+  /api/messages:
+    post:
+      tags: [Messages]
+      summary: Send a contact message
+      operationId: submitMessage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubmitMessageRequest"
+      responses:
+        "201":
+          description: Message saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "429":
+          $ref: "#/components/responses/RateLimitError"
+    get:
+      tags: [Messages]
+      summary: List contact messages, newest first
+      operationId: listMessages
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: read
+          required: false
+          description: Return only read or only unread items.
+          schema:
+            type: boolean
+        - $ref: "#/components/parameters/PageQuery"
+        - $ref: "#/components/parameters/LimitQuery"
+      responses:
+        "200":
+          description: Messages retrieved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContactMessagesListResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+
+  /api/messages/{id}:
+    get:
+      tags: [Messages]
+      summary: Get one contact message
+      operationId: getMessage
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Message retrieved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContactMessageResponse"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+    delete:
+      tags: [Messages]
+      summary: Delete a contact message
+      description: Notifications about the message are kept, and their `messageId` becomes null.
+      operationId: deleteMessage
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Message deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+
+  /api/messages/{id}/read:
+    patch:
+      tags: [Messages]
+      summary: Mark a contact message as read or unread
+      operationId: updateMessageRead
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateMessageReadRequest"
+      responses:
+        "200":
+          description: Read status updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ContactMessageResponse"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+
+  /api/notifications:
+    get:
+      tags: [Notifications]
+      summary: List the signed-in admin's notifications, newest first
+      operationId: listNotifications
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: read
+          required: false
+          description: Return only read or only unread items.
+          schema:
+            type: boolean
+        - $ref: "#/components/parameters/PageQuery"
+        - $ref: "#/components/parameters/LimitQuery"
+      responses:
+        "200":
+          description: Notifications retrieved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationsListResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+
+  /api/notifications/unread-count:
+    get:
+      tags: [Notifications]
+      summary: Get the number of unread notifications
+      operationId: getUnreadCount
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Unread count retrieved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnreadCountResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+
+  /api/notifications/read-all:
+    patch:
+      tags: [Notifications]
+      summary: Mark every notification as read
+      operationId: markAllNotificationsRead
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Notifications updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MarkAllReadResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+
+  /api/notifications/{id}/read:
+    patch:
+      tags: [Notifications]
+      summary: Mark one notification as read
+      operationId: markNotificationRead
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Notification updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationResponse"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+
+  /api/notifications/devices:
+    post:
+      tags: [Notifications]
+      summary: Register or refresh a device for push notifications
+      description: Send the Firebase token in the `X-Device-Token` header each time the app opens. Devices that have not been seen for 60 days are removed by default.
+      operationId: registerDevice
+      security:
+        - bearerAuth: []
+          deviceToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterDeviceRequest"
+      responses:
+        "200":
+          description: Existing device refreshed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeviceResponse"
+        "201":
+          description: Device registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeviceResponse"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+    delete:
+      tags: [Notifications]
+      summary: Stop push notifications on a device
+      description: Send the device token in the `X-Device-Token` header. Call this before signing out so the device stops receiving notifications.
+      operationId: removeDevice
+      security:
+        - bearerAuth: []
+          deviceToken: []
+      responses:
+        "200":
+          description: Device removed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        "400":
+          $ref: "#/components/responses/ValidationError"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+        "404":
+          $ref: "#/components/responses/NotFoundError"
+
+components:
+  parameters:
+    PageQuery:
+      name: page
+      in: query
+      required: false
+      description: Page number, starting at 1.
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    LimitQuery:
+      name: limit
+      in: query
+      required: false
+      description: Number of items per page.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    LanguageQuery:
+      name: lang
+      in: query
+      required: false
+      description: Language code for error messages. Overrides the Accept-Language header.
+      schema:
+        type: string
+        example: ar
+    AcceptLanguage:
+      name: Accept-Language
+      in: header
+      required: false
+      description: Preferred language for error messages, for example ar or en.
+      schema:
+        type: string
+        example: ar
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    refreshToken:
+      type: apiKey
+      in: header
+      name: X-Refresh-Token
+    deviceToken:
+      type: apiKey
+      in: header
+      name: X-Device-Token
+  schemas:
+    Pagination:
+      type: object
+      required: [page, limit, total, totalPages, hasNext, hasPrev]
+      properties:
+        page:
+          type: integer
+          example: 1
+        limit:
+          type: integer
+          example: 20
+        total:
+          type: integer
+          example: 35
+        totalPages:
+          type: integer
+          example: 2
+        hasNext:
+          type: boolean
+          example: true
+        hasPrev:
+          type: boolean
+          example: false
+    PaginatedResponse:
+      type: object
+      required: [success, data, pagination]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        data:
+          type: array
+          items:
+            type: object
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+    HealthData:
+      type: object
+      required: [status, database, uptime, timestamp, environment]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+        database:
+          type: string
+          enum: [connected, disconnected, connecting, disconnecting]
+        uptime:
+          type: integer
+        timestamp:
+          type: string
+          format: date-time
+        environment:
+          type: string
+          enum: [development, production, test]
+    HealthResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        data:
+          $ref: "#/components/schemas/HealthData"
+    NotificationPreferences:
+      type: object
+      properties:
+        email:
+          type: boolean
+        push:
+          type: boolean
+        inApp:
+          type: boolean
+    AdminPublic:
+      type: object
+      required: [id, name, email, avatarUrl, role, notificationPreferences, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        avatarUrl:
+          type: string
+          nullable: true
+        role:
+          type: string
+          enum: [admin]
+        notificationPreferences:
+          $ref: "#/components/schemas/NotificationPreferences"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+    LoginResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        data:
+          type: object
+          required: [admin, accessToken, refreshToken]
+          properties:
+            admin:
+              $ref: "#/components/schemas/AdminPublic"
+            accessToken:
+              type: string
+            refreshToken:
+              type: string
+    RefreshResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        data:
+          type: object
+          required: [accessToken, refreshToken]
+          properties:
+            accessToken:
+              type: string
+            refreshToken:
+              type: string
+    ForgotPasswordRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+    ResetPasswordRequest:
+      type: object
+      required: [otp, newPassword, confirmPassword]
+      properties:
+        otp:
+          type: string
+          pattern: "^[0-9]{6}$"
+          example: "123456"
+          description: Six-digit code from the password reset email.
+        newPassword:
+          type: string
+          format: password
+        confirmPassword:
+          type: string
+          format: password
+    ProfileResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        data:
+          $ref: "#/components/schemas/AdminPublic"
+    UpdateProfileRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        avatarUrl:
+          type: string
+          nullable: true
+        notificationPreferences:
+          $ref: "#/components/schemas/NotificationPreferences"
+    ChangePasswordRequest:
+      type: object
+      required: [currentPassword, newPassword, confirmPassword]
+      properties:
+        currentPassword:
+          type: string
+          format: password
+        newPassword:
+          type: string
+          format: password
+        confirmPassword:
+          type: string
+          format: password
+    MessageResponse:
+      type: object
+      required: [success, message]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+    SubmitMessageRequest:
+      type: object
+      required: [name, email, message]
+      properties:
+        name:
+          type: string
+          maxLength: 120
+          example: Sarah Ahmed
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          example: sarah@example.com
+        subject:
+          type: string
+          maxLength: 160
+          example: New website
+        message:
+          type: string
+          maxLength: 5000
+          example: I would like to discuss a new project.
+    UpdateMessageReadRequest:
+      type: object
+      properties:
+        read:
+          type: boolean
+          default: true
+    ContactMessage:
+      type: object
+      required: [id, name, email, subject, message, read, readAt, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        subject:
+          type: string
+          description: Empty when the visitor did not enter a subject.
+        message:
+          type: string
+        read:
+          type: boolean
+        readAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    ContactMessageResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        data:
+          $ref: "#/components/schemas/ContactMessage"
+    ContactMessagesListResponse:
+      type: object
+      required: [success, data, pagination]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/ContactMessage"
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+    Notification:
+      type: object
+      required: [id, type, title, body, messageId, read, readAt, createdAt]
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+          enum: [message]
+        title:
+          type: string
+          example: New contact message
+        body:
+          type: string
+          example: "Sarah Ahmed: New website"
+        messageId:
+          type: string
+          nullable: true
+          description: The related contact message, or null if it was deleted.
+        read:
+          type: boolean
+        readAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+    NotificationResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        data:
+          $ref: "#/components/schemas/Notification"
+    NotificationsListResponse:
+      type: object
+      required: [success, data, pagination]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Notification"
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+    UnreadCountResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        data:
+          type: object
+          required: [count]
+          properties:
+            count:
+              type: integer
+              example: 3
+    MarkAllReadResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        data:
+          type: object
+          required: [updated]
+          properties:
+            updated:
+              type: integer
+              example: 3
+    RegisterDeviceRequest:
+      type: object
+      required: [platform]
+      properties:
+        platform:
+          type: string
+          enum: [web, android, ios]
+    DeviceResponse:
+      type: object
+      required: [success, data]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        data:
+          type: object
+          required: [platform, lastSeenAt]
+          properties:
+            platform:
+              type: string
+              enum: [web, android, ios]
+            lastSeenAt:
+              type: string
+              format: date-time
+    FieldError:
+      type: object
+      required: [field, message]
+      properties:
+        field:
+          type: string
+        message:
+          type: string
+    ErrorResponse:
+      type: object
+      required: [success, message, errors]
+      properties:
+        success:
+          type: boolean
+          enum: [false]
+        message:
+          type: string
+          description: Human-readable error message in the selected language.
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/FieldError"
+  responses:
+    ValidationError:
+      description: Request validation failed
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            success: false
+            message: Please enter a valid email address.
+            errors:
+              - field: email
+                message: Please enter a valid email address.
+    UnauthorizedError:
+      description: Missing or invalid authentication credentials
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    ForbiddenError:
+      description: Access denied or origin not allowed
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    NotFoundError:
+      description: Requested route or resource was not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    RateLimitError:
+      description: Too many requests
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
