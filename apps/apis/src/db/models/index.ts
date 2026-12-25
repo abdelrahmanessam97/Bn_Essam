@@ -17,6 +17,18 @@ export {
 } from "./content.model.js";
 
 export {
+  ThemeSettingsModel,
+  type IThemeSettings,
+  type ThemeColors,
+  type ThemeCursorSettings,
+  type ThemeMotionSettings,
+  type ThemePreset,
+  type ThemeScene3DSettings,
+  type ThemeScrollSettings,
+  type ThemeSettingsDocument,
+} from "./theme.model.js";
+
+export {
   LanguageModel,
   type ILanguage,
   type LanguageDocument,
