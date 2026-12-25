@@ -1,7 +1,5 @@
+import { SignInPage } from "@/screens/signInPage";
+
 export default function Page() {
-  return (
-    <main className="flex min-h-screen items-center justify-center p-6">
-      <h1 className="text-2xl font-semibold">Admin Studio</h1>
-    </main>
-  );
+  return <SignInPage />;
 }
