@@ -23,7 +23,7 @@ const envSchema = Joi.object({
   PORT: Joi.number().port().required(),
   API_BASE_URL: Joi.string().uri().required(),
   CORS_ORIGINS: Joi.string().trim().min(1).required(),
-  
+  API_DOCS_ENABLED: Joi.boolean().required(),
 }).unknown(true);
 
 const { error, value } = envSchema.validate(process.env, {
@@ -53,5 +53,5 @@ if (corsOrigins.length === 0) {
 export const env = {
   ...value,
   CORS_ORIGINS: corsOrigins,
-  API_DOCS_ENABLED: true,
+  API_DOCS_ENABLED: value.API_DOCS_ENABLED,
 } as const;

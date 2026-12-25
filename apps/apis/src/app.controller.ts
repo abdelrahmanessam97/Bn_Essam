@@ -8,6 +8,7 @@ import express, {
 import helmet from "helmet";
 import morgan from "morgan";
 import { env } from "./config/env.js";
+import { swaggerRouter } from "./docs/swagger.js";
 import { corsMiddleware } from "./middleware/cors.js";
 import { localeMiddleware } from "./middleware/locale.js";
 import { createAdminRouter } from "./modules/audiences/admin.routes.js";
@@ -36,6 +37,9 @@ const bootstrap = async (
   app.use("/api/admin", createAdminRouter());
   app.use("/api/web", webRouter);
   app.use("/api/health", healthRouter);
+  if (env.API_DOCS_ENABLED) {
+    app.use("/api/docs", swaggerRouter);
+  }
   app.use("*", (req: Request, _res: Response, next: NextFunction) => {
     next(new AppError("errors.route.notFound", 404));
   });

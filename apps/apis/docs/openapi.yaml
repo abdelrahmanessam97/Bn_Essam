@@ -1,0 +1,15 @@
+openapi: 3.0.3
+info:
+  title: Profile2 Backend API
+  version: 1.0.0
+servers:
+  - url: http://localhost:5000
+paths:
+  /api/health:
+    get:
+      tags: [Health]
+      summary: Check API health status
+      operationId: getHealth
+      responses:
+        "200":
+          description: API is healthy
