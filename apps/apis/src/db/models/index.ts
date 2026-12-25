@@ -50,6 +50,13 @@ export {
 } from "./project.model.js";
 
 export {
+  MediaModel,
+  type IMedia,
+  type MediaDocument,
+  type MediaKind,
+} from "./media.model.js";
+
+export {
   PasswordResetOtpModel,
   type IPasswordResetOtp,
   type PasswordResetOtpDocument,
