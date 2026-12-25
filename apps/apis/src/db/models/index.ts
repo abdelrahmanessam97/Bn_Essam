@@ -29,6 +29,12 @@ export {
 } from "./theme.model.js";
 
 export {
+  DefinitionModel,
+  type DefinitionDocument,
+  type IDefinition,
+} from "./definition.model.js";
+
+export {
   LanguageModel,
   type ILanguage,
   type LanguageDocument,

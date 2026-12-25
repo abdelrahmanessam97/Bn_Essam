@@ -5,6 +5,7 @@ import authRouter from "../auth/auth.controller.js";
 import profileRouter from "../profile/profile.controller.js";
 import contentRouter from "../content/content.controller.js";
 import themeRouter from "../theme/theme.controller.js";
+import definitionsRouter from "../definitions/definitions.controller.js";
 
 export function createAdminRouter(): Router {
   const router = Router();
@@ -15,6 +16,7 @@ export function createAdminRouter(): Router {
   router.use("/profile", profileRouter);
   router.use("/content", contentRouter);
   router.use("/theme", themeRouter);
+  router.use("/definitions", definitionsRouter);
 
   return router;
 }
