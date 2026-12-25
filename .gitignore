@@ -1,0 +1,41 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+build/
+.next/
+out/
+.expo/
+.vercel/
+**/.vercel/
+*.tsbuildinfo
+next-env.d.ts
+
+# Environment files
+.env
+.env.local
+.env.*.local
+**/.env
+**/.env.local
+**/.env.*.local
+.env.vercel
+**/.env.vercel
+!.env.example
+!**/.env.example
+
+# Firebase native config
+apps/mobile/google-services.json
+
+# Logs & OS files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# Local previews, agent config, and nested mobile preview
+.preview/
+mobile-admin/
+.cursor/
+.agents/
+

@@ -1,0 +1,40 @@
+import http from "node:http";
+import express from "express";
+import { env } from "./src/config/env.js";
+import bootstrap from "./src/app.controller.js";
+
+const app = express();
+const server = http.createServer(app);
+
+await bootstrap(app);
+
+const LISTEN_RETRY_DELAY_MS = 1000;
+const MAX_LISTEN_RETRIES = 5;
+let listenAttempts = 0;
+
+server.on("error", (error: NodeJS.ErrnoException) => {
+  if (error.code === "EADDRINUSE" && listenAttempts < MAX_LISTEN_RETRIES) {
+    listenAttempts += 1;
+    setTimeout(() => server.listen(env.PORT), LISTEN_RETRY_DELAY_MS);
+    return;
+  }
+  console.error("HTTP server failed to start:", error);
+  process.exit(1);
+});
+
+server.listen(env.PORT, () => {
+  console.log(`API listening on port ${env.PORT} (${env.API_BASE_URL})`);
+});
+
+async function shutdown(signal: string): Promise<void> {
+  console.log(`Received ${signal}, shutting down HTTP server...`);
+  try {
+    process.exit(0);
+  } catch (error) {
+    console.error("Shutdown failed:", error);
+    process.exit(1);
+  }
+}
+
+process.on("SIGINT", () => void shutdown("SIGINT"));
+process.on("SIGTERM", () => void shutdown("SIGTERM"));
