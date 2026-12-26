@@ -6,6 +6,17 @@ export {
 } from "./admin.model.js";
 
 export {
+  SiteContentModel,
+  type AboutAvatarSettings,
+  type CapabilityItem,
+  type ContentSection,
+  type HeroVisualSettings,
+  type ISiteContent,
+  type SiteContentDocument,
+  type SiteLinks,
+} from "./content.model.js";
+
+export {
   LanguageModel,
   type ILanguage,
   type LanguageDocument,

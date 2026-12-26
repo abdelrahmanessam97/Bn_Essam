@@ -3,6 +3,7 @@ import { authentication } from "../../middleware/auth.js";
 import healthRouter from "../health/health.controller.js";
 import authRouter from "../auth/auth.controller.js";
 import profileRouter from "../profile/profile.controller.js";
+import contentRouter from "../content/content.controller.js";
 
 export function createAdminRouter(): Router {
   const router = Router();
@@ -11,6 +12,7 @@ export function createAdminRouter(): Router {
   router.use("/auth", authRouter);
   router.use(authentication);
   router.use("/profile", profileRouter);
+  router.use("/content", contentRouter);
 
   return router;
 }
