@@ -112,6 +112,12 @@
     @apply bg-background text-foreground overflow-x-hidden transition-colors duration-200;
   }
 
+  html[data-theme-scrubbing] *,
+  html[data-theme-scrubbing] *::before,
+  html[data-theme-scrubbing] *::after {
+    transition-duration: 0ms !important;
+  }
+
   button:not(:disabled),
   a[href],
   [role="button"]:not([aria-disabled="true"]),

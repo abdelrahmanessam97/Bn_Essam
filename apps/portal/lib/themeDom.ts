@@ -50,7 +50,7 @@ export function contrastForeground(bgValue: string): string {
   return colorLuminance(bgValue) > 0.22 ? "#09090B" : "#F8FAFC";
 }
 
-function buildFaviconSvg(colors: ThemeColors): string {
+export function buildBrandLogoSvg(colors: ThemeColors): string {
   const accent = colors.accent || "#FE6601";
   const bg = colors.bg || "#050507";
   const ink = colors.ink || "#F4F4F5";
@@ -72,58 +72,17 @@ function buildFaviconSvg(colors: ThemeColors): string {
   </svg>`;
 }
 
-export function applyStudioThemeToDom(
+let lastAppliedKey = "";
+let assetSyncTimer: ReturnType<typeof setTimeout> | null = null;
+
+function syncThemeBrowserAssets(
   colors: ThemeColors,
   logoUrl?: string | null,
 ): void {
   if (typeof document === "undefined") return;
-  const root = document.documentElement;
-  const isLight = colorLuminance(colors.bg) > 0.42;
-  const onPrimary = contrastForeground(colors.accent);
-  const inkRgb = parseRgb(colors.ink);
-  const subtleFill = isLight
-    ? `rgba(${inkRgb.r}, ${inkRgb.g}, ${inkRgb.b}, 0.055)`
-    : `rgba(${inkRgb.r}, ${inkRgb.g}, ${inkRgb.b}, 0.07)`;
-  const accentFill = isLight
-    ? `rgba(${inkRgb.r}, ${inkRgb.g}, ${inkRgb.b}, 0.08)`
-    : `rgba(${inkRgb.r}, ${inkRgb.g}, ${inkRgb.b}, 0.1)`;
-  const sidebarBg = isLight
-    ? `color-mix(in srgb, ${colors.surface} 72%, ${colors.bg})`
-    : `color-mix(in srgb, ${colors.surface} 65%, ${colors.bg})`;
-
-  root.classList.toggle("dark", !isLight);
-  root.style.colorScheme = isLight ? "light" : "dark";
-
-  root.style.setProperty("--background", colors.bg);
-  root.style.setProperty("--foreground", colors.ink);
-  root.style.setProperty("--card", colors.surface);
-  root.style.setProperty("--card-foreground", colors.ink);
-  root.style.setProperty("--popover", colors.surface);
-  root.style.setProperty("--popover-foreground", colors.ink);
-  root.style.setProperty("--primary", colors.accent);
-  root.style.setProperty("--primary-foreground", onPrimary);
-  root.style.setProperty("--ring", colors.accent);
-  root.style.setProperty("--muted", subtleFill);
-  root.style.setProperty("--muted-foreground", colors.muted);
-  root.style.setProperty("--secondary", subtleFill);
-  root.style.setProperty("--secondary-foreground", colors.ink);
-  root.style.setProperty("--accent", accentFill);
-  root.style.setProperty("--accent-foreground", colors.ink);
-  root.style.setProperty("--border", colors.border);
-  root.style.setProperty("--input", colors.border);
-  root.style.setProperty("--chart-1", colors.accent);
-  root.style.setProperty("--sidebar", sidebarBg);
-  root.style.setProperty("--sidebar-foreground", colors.ink);
-  root.style.setProperty("--sidebar-primary", colors.accent);
-  root.style.setProperty("--sidebar-primary-foreground", onPrimary);
-  root.style.setProperty("--sidebar-accent", accentFill);
-  root.style.setProperty("--sidebar-accent-foreground", colors.ink);
-  root.style.setProperty("--sidebar-border", colors.border);
-  root.style.setProperty("--sidebar-ring", colors.accent);
-
   const href =
     logoUrl ||
-    `data:image/svg+xml;utf8,${encodeURIComponent(buildFaviconSvg(colors))}`;
+    `data:image/svg+xml;utf8,${encodeURIComponent(buildBrandLogoSvg(colors))}`;
   let iconLink = document.querySelector<HTMLLinkElement>(
     'link[rel="icon"][data-dynamic-theme="true"]',
   );
@@ -134,5 +93,72 @@ export function applyStudioThemeToDom(
     document.head.appendChild(iconLink);
   }
   iconLink.type = logoUrl ? "image/png" : "image/svg+xml";
-  iconLink.href = href;
+  if (iconLink.href !== href) {
+    iconLink.href = href;
+  }
+}
+
+export function applyStudioThemeToDom(
+  colors: ThemeColors,
+  logoUrl?: string | null,
+  options?: { immediateAssets?: boolean },
+): void {
+  if (typeof document === "undefined") return;
+  const nextKey = `${colors.bg}|${colors.surface}|${colors.ink}|${colors.muted}|${colors.border}|${colors.accent}|${logoUrl ?? ""}`;
+  if (nextKey !== lastAppliedKey) {
+    lastAppliedKey = nextKey;
+    const root = document.documentElement;
+    const isLight = colorLuminance(colors.bg) > 0.42;
+    const onPrimary = contrastForeground(colors.accent);
+    const inkRgb = parseRgb(colors.ink);
+    const subtleFill = isLight
+      ? `rgba(${inkRgb.r}, ${inkRgb.g}, ${inkRgb.b}, 0.055)`
+      : `rgba(${inkRgb.r}, ${inkRgb.g}, ${inkRgb.b}, 0.07)`;
+    const accentFill = isLight
+      ? `rgba(${inkRgb.r}, ${inkRgb.g}, ${inkRgb.b}, 0.08)`
+      : `rgba(${inkRgb.r}, ${inkRgb.g}, ${inkRgb.b}, 0.1)`;
+    const sidebarBg = isLight
+      ? `color-mix(in srgb, ${colors.surface} 72%, ${colors.bg})`
+      : `color-mix(in srgb, ${colors.surface} 65%, ${colors.bg})`;
+
+    root.classList.toggle("dark", !isLight);
+    root.style.colorScheme = isLight ? "light" : "dark";
+
+    root.style.setProperty("--background", colors.bg);
+    root.style.setProperty("--foreground", colors.ink);
+    root.style.setProperty("--card", colors.surface);
+    root.style.setProperty("--card-foreground", colors.ink);
+    root.style.setProperty("--popover", colors.surface);
+    root.style.setProperty("--popover-foreground", colors.ink);
+    root.style.setProperty("--primary", colors.accent);
+    root.style.setProperty("--primary-foreground", onPrimary);
+    root.style.setProperty("--ring", colors.accent);
+    root.style.setProperty("--muted", subtleFill);
+    root.style.setProperty("--muted-foreground", colors.muted);
+    root.style.setProperty("--secondary", subtleFill);
+    root.style.setProperty("--secondary-foreground", colors.ink);
+    root.style.setProperty("--accent", accentFill);
+    root.style.setProperty("--accent-foreground", colors.ink);
+    root.style.setProperty("--border", colors.border);
+    root.style.setProperty("--input", colors.border);
+    root.style.setProperty("--chart-1", colors.accent);
+    root.style.setProperty("--sidebar", sidebarBg);
+    root.style.setProperty("--sidebar-foreground", colors.ink);
+    root.style.setProperty("--sidebar-primary", colors.accent);
+    root.style.setProperty("--sidebar-primary-foreground", onPrimary);
+    root.style.setProperty("--sidebar-accent", accentFill);
+    root.style.setProperty("--sidebar-accent-foreground", colors.ink);
+    root.style.setProperty("--sidebar-border", colors.border);
+    root.style.setProperty("--sidebar-ring", colors.accent);
+  }
+
+  if (assetSyncTimer) clearTimeout(assetSyncTimer);
+  if (options?.immediateAssets) {
+    syncThemeBrowserAssets(colors, logoUrl);
+  } else {
+    assetSyncTimer = setTimeout(() => {
+      assetSyncTimer = null;
+      syncThemeBrowserAssets(colors, logoUrl);
+    }, 450);
+  }
 }
