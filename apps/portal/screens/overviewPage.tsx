@@ -26,7 +26,8 @@ import {
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { apiRequest } from "@/lib/api";
+import { Skeleton } from "@/components/ui/skeleton";
+import { apiRequest, peekApiCache } from "@/lib/api";
 import { useAuthStore } from "@/store/authStore";
 import type {
   LanguageSummary,
@@ -45,9 +46,44 @@ interface Counts {
   languages: number;
 }
 
+function readCachedCounts(): Counts | null {
+  const messages = peekApiCache<{ success: true; pagination: Pagination }>(
+    "/messages?page=1&limit=1",
+  );
+  const unread = peekApiCache<{ success: true; pagination: Pagination }>(
+    "/messages?page=1&limit=1&read=false",
+  );
+  const projects = peekApiCache<{
+    success: true;
+    data: ProjectSummary[];
+    pagination: Pagination;
+  }>("/projects?page=1&limit=1");
+  const visibleProjects = peekApiCache<{ success: true; pagination: Pagination }>(
+    "/projects?page=1&limit=1&visible=true",
+  );
+  const content = peekApiCache<{ success: true; data: SiteContent }>("/content");
+  const languages = peekApiCache<{
+    success: true;
+    data: LanguageSummary[];
+    pagination: Pagination;
+  }>("/languages?page=1&limit=1");
+  if (!messages || !unread || !projects || !visibleProjects || !content || !languages) {
+    return null;
+  }
+  return {
+    messages: messages.pagination.total,
+    unread: unread.pagination.total,
+    projects: projects.pagination.total,
+    visibleProjects: visibleProjects.pagination.total,
+    sections: content.data.sections.length,
+    visibleSections: content.data.sections.filter((section) => section.visible).length,
+    languages: languages.pagination.total,
+  };
+}
+
 const ACTIONS = [
   {
-    href: "/sections/footer",
+    href: "/media",
     title: "Upload résumé",
     detail: "Any file type, visitors download it",
     icon: FileUp,
@@ -106,39 +142,44 @@ const MAP = [
   { href: "/colors", label: "Colors", icon: Palette },
   { href: "/motion", label: "Animations & layout", icon: Sparkles },
   { href: "/scroll", label: "Scroll, cursor, click", icon: MousePointerClick },
+  { href: "/media", label: "Media & résumé", icon: ImageIcon },
 ];
 
 export function OverviewPage() {
   const name = useAuthStore((state) => state.admin?.name ?? "Admin");
   const hydrated = useAuthStore((state) => state.hydrated);
   const accessToken = useAuthStore((state) => state.accessToken);
-  const [counts, setCounts] = useState<Counts | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [counts, setCounts] = useState<Counts | null>(() => readCachedCounts());
+  const [loading, setLoading] = useState(() => !readCachedCounts());
   const [error, setError] = useState<string | null>(null);
 
-  const fetchCounts = useCallback(async () => {
+  const fetchCounts = useCallback(async (reload = false) => {
+    const cache = reload ? ({ cache: "reload" } as const) : {};
     const [messages, unread, projects, visibleProjects, content, languages] =
       await Promise.all([
         apiRequest<{ success: true; pagination: Pagination }>(
           "/messages?page=1&limit=1",
+          cache,
         ),
         apiRequest<{ success: true; pagination: Pagination }>(
           "/messages?page=1&limit=1&read=false",
+          cache,
         ),
         apiRequest<{
           success: true;
           data: ProjectSummary[];
           pagination: Pagination;
-        }>("/projects?page=1&limit=1"),
+        }>("/projects?page=1&limit=1", cache),
         apiRequest<{ success: true; pagination: Pagination }>(
           "/projects?page=1&limit=1&visible=true",
+          cache,
         ),
-        apiRequest<{ success: true; data: SiteContent }>("/content"),
+        apiRequest<{ success: true; data: SiteContent }>("/content", cache),
         apiRequest<{
           success: true;
           data: LanguageSummary[];
           pagination: Pagination;
-        }>("/languages?page=1&limit=1"),
+        }>("/languages?page=1&limit=1", cache),
       ]);
     return {
       messages: messages.pagination.total,
@@ -152,10 +193,10 @@ export function OverviewPage() {
   }, []);
 
   async function retryLoad() {
-    setLoading(true);
+    if (!counts) setLoading(true);
     setError(null);
     try {
-      setCounts(await fetchCounts());
+      setCounts(await fetchCounts(true));
     } catch (reason: unknown) {
       setError(
         reason instanceof Error ? reason.message : "Could not load overview.",
@@ -168,6 +209,13 @@ export function OverviewPage() {
   useEffect(() => {
     if (!hydrated || !accessToken) return;
     let active = true;
+    const cached = readCachedCounts();
+    if (cached) {
+      setCounts(cached);
+      setLoading(false);
+      setError(null);
+      return;
+    }
     fetchCounts()
       .then((nextCounts) => {
         if (!active) return;
@@ -189,7 +237,7 @@ export function OverviewPage() {
   }, [hydrated, accessToken, fetchCounts]);
 
   return (
-    <section className="flex flex-col gap-6">
+    <section className="grid min-w-0 gap-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-lg font-bold tracking-tight sm:text-xl">
@@ -374,7 +422,7 @@ function Stat({
         />
       </div>
       {loading ? (
-        <div className="mt-2 h-8 w-20 animate-pulse rounded-md bg-muted" />
+        <Skeleton className="mt-2 h-8 w-20" />
       ) : (
         <p className="mt-1.5 text-2xl font-bold tracking-tight">{value}</p>
       )}
