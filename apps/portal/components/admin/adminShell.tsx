@@ -109,7 +109,11 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     const cachedLogo = peekApiCache<{ success: true; data: MediaData[] }>(
       "/media?page=1&limit=1&kind=logo",
     );
-    if (cachedUnread) setUnread(cachedUnread.data.count);
+    if (cachedUnread) {
+      queueMicrotask(() => {
+        if (active) setUnread(cachedUnread.data.count);
+      });
+    }
     if (cachedTheme) {
       setStudioTheme(cachedTheme.data.colors, cachedTheme.data.activePreset);
     }
