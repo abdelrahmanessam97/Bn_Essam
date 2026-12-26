@@ -8,6 +8,7 @@ import express, {
 import helmet from "helmet";
 import morgan from "morgan";
 import { env } from "./config/env.js";
+import connectionDb from "./db/connectionDb.js";
 import { swaggerRouter } from "./docs/swagger.js";
 import { corsMiddleware } from "./middleware/cors.js";
 import { localeMiddleware } from "./middleware/locale.js";
@@ -29,6 +30,8 @@ const bootstrap = async (
   app.use(corsMiddleware);
   app.use(morgan(env.NODE_ENV === "production" ? "combined" : "dev"));
 
+  await connectionDb();
+  await mergeBuiltInTranslations();
   app.use(expressModule.json({ limit: "2mb" }));
   app.use(cookieParser());
   app.get("/", (_req: Request, res: Response) => {

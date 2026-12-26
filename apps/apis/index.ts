@@ -1,5 +1,6 @@
 import http from "node:http";
 import express from "express";
+import mongoose from "mongoose";
 import { env } from "./src/config/env.js";
 import bootstrap from "./src/app.controller.js";
 
@@ -19,7 +20,7 @@ server.on("error", (error: NodeJS.ErrnoException) => {
     return;
   }
   console.error("HTTP server failed to start:", error);
-  process.exit(1);
+  void mongoose.disconnect().finally(() => process.exit(1));
 });
 
 server.listen(env.PORT, () => {
@@ -29,6 +30,7 @@ server.listen(env.PORT, () => {
 async function shutdown(signal: string): Promise<void> {
   console.log(`Received ${signal}, shutting down HTTP server...`);
   try {
+    await mongoose.disconnect();
     process.exit(0);
   } catch (error) {
     console.error("Shutdown failed:", error);
