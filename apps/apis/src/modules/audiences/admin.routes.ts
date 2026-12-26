@@ -10,6 +10,7 @@ import languagesRouter from "../languages/languages.controller.js";
 import projectsRouter from "../projects/projects.controller.js";
 import mediaRouter from "../media/media.controller.js";
 import messagesRouter from "../messages/messages.controller.js";
+import notificationsRouter from "../notifications/notifications.controller.js";
 
 export function createAdminRouter(): Router {
   const router = Router();
@@ -25,6 +26,7 @@ export function createAdminRouter(): Router {
   router.use("/projects", projectsRouter);
   router.use("/media", mediaRouter);
   router.use("/messages", messagesRouter);
+  router.use("/notifications", notificationsRouter);
 
   return router;
 }

@@ -63,6 +63,20 @@ export {
 } from "./message.model.js";
 
 export {
+  NotificationModel,
+  type INotification,
+  type NotificationDocument,
+  type NotificationType,
+} from "./notification.model.js";
+
+export {
+  DeviceTokenModel,
+  type DevicePlatform,
+  type DeviceTokenDocument,
+  type IDeviceToken,
+} from "./deviceToken.model.js";
+
+export {
   PasswordResetOtpModel,
   type IPasswordResetOtp,
   type PasswordResetOtpDocument,
