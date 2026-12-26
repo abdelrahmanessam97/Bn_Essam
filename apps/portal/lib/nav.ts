@@ -1,7 +1,7 @@
 export interface NavItem {
   href: string;
   label: string;
-  group: "Workspace" | "Website sections" | "Design" | "System";
+  group: "Workspace" | "Website sections" | "Design" | "System" | "Account";
   icon:
     | "home"
     | "mail"
@@ -24,7 +24,6 @@ export interface NavItem {
 export const NAV_ITEMS: NavItem[] = [
   { href: "/overview", label: "Overview", group: "Workspace", icon: "home" },
   { href: "/inbox", label: "Messages Inbox", group: "Workspace", icon: "mail" },
-  { href: "/profile", label: "Profile", group: "Workspace", icon: "user" },
   { href: "/sections/navbar", label: "Navbar", group: "Website sections", icon: "menu" },
   { href: "/sections/hero", label: "Hero", group: "Website sections", icon: "sparkles" },
   { href: "/sections/philosophy", label: "Philosophy & Marquee", group: "Website sections", icon: "zap" },
@@ -45,8 +44,17 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/languages", label: "Languages", group: "System", icon: "globe" },
 ];
 
+export const PROFILE_NAV_ITEM: NavItem = {
+  href: "/profile",
+  label: "Profile & Security",
+  group: "Account",
+  icon: "user",
+};
+
+export const ALL_STUDIO_ITEMS: NavItem[] = [...NAV_ITEMS, PROFILE_NAV_ITEM];
+
 export const NAV_GROUPS = ["Workspace", "Website sections", "Design", "System"] as const;
 
 export function navItemFor(pathname: string): NavItem | undefined {
-  return NAV_ITEMS.find((item) => item.href === pathname);
+  return ALL_STUDIO_ITEMS.find((item) => item.href === pathname);
 }
