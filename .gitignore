@@ -21,8 +21,8 @@ next-env.d.ts
 **/.env.*.local
 .env.vercel
 **/.env.vercel
-!.env.example
-!**/.env.example
+.env.example
+**/.env.example
 
 # Firebase native config
 apps/mobile/google-services.json
@@ -32,10 +32,8 @@ apps/mobile/google-services.json
 npm-debug.log*
 .DS_Store
 Thumbs.db
-
-# Local previews, agent config, and nested mobile preview
-.preview/
-mobile-admin/
+# Local agent config
 .cursor/
 .agents/
-
+.preview/
+mobile-admin/
