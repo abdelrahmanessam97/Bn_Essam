@@ -22,7 +22,7 @@ export const PasswordInput = React.forwardRef<
         ref={ref}
         type={visible ? "text" : "password"}
         disabled={disabled}
-        className={cn("pr-11", className)}
+        className={cn("pe-11", className)}
         {...props}
       />
       <button

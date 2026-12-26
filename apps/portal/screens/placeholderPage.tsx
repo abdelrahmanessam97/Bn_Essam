@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 
 export function PlaceholderPage({ title }: { title: string }) {
   return (
-    <section className="w-full max-w-3xl rounded-2xl border border-border bg-card p-6 sm:p-7">
+    <section className="max-w-xl rounded-2xl border border-border bg-card p-6">
       <div className="flex items-center gap-3">
         <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl border border-primary/35 bg-primary/10 text-primary">
           <Construction className="size-5" aria-hidden="true" />

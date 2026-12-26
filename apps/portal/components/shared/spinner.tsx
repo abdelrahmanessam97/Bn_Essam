@@ -1,6 +1,7 @@
 import { cn } from "cn";
 import { Loader2 } from "lucide-react";
-import { AeLogo } from "@/components/shared/aeLogo";
+import { BrandLogo } from "@/components/shared/brandLogo";
+import { StudioPageSkeleton } from "@/components/shared/studioSkeletons";
 
 export function Spinner({
   className,
@@ -38,41 +39,30 @@ export function FullPageLoader({
       role="status"
       aria-live="polite"
       aria-busy="true"
-      className="flex min-h-screen flex-col items-center justify-center gap-4 px-4"
+      className="flex min-h-screen flex-col items-center justify-center gap-4 bg-background px-4 text-foreground"
       style={{
-        background:
-          "radial-gradient(circle at 20% 15%, rgba(254,102,1,0.12), transparent 36%), #09090b",
+        backgroundImage:
+          "radial-gradient(circle at 20% 15%, color-mix(in srgb, var(--primary) 15%, transparent), transparent 38%)",
       }}
     >
       <div className="relative flex size-14 items-center justify-center">
-        <AeLogo className="size-14" />
+        <BrandLogo size="lg" />
         <span
-          className="absolute -inset-1.5 rounded-[18px] border border-primary/25 border-t-primary animate-spin"
+          className="pointer-events-none absolute -inset-1.5 rounded-[18px] border border-primary/25 border-t-primary animate-spin"
           aria-hidden="true"
         />
       </div>
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
-        <Loader2 className="size-4 animate-spin text-primary" aria-hidden="true" />
+        <Loader2
+          className="size-4 animate-spin text-primary"
+          aria-hidden="true"
+        />
         <span>{label}</span>
       </div>
     </main>
   );
 }
 
-export function SectionLoader({
-  label = "Loading workspace…",
-}: {
-  label?: string;
-}) {
-  return (
-    <div
-      role="status"
-      aria-live="polite"
-      aria-busy="true"
-      className="flex min-h-[45vh] flex-col items-center justify-center gap-3 rounded-2xl border border-border/70 bg-card/50 p-8"
-    >
-      <Loader2 className="size-7 animate-spin text-primary" aria-hidden="true" />
-      <p className="text-sm font-medium text-muted-foreground">{label}</p>
-    </div>
-  );
+export function SectionLoader() {
+  return <StudioPageSkeleton />;
 }

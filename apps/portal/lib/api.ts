@@ -25,11 +25,25 @@ interface RequestOptions {
   headers?: Record<string, string>;
   auth?: boolean;
   form?: FormData;
+  cache?: "default" | "reload";
 }
 
 let refreshInFlight: Promise<boolean> | null = null;
 const getCache = new Map<string, unknown>();
 const getInflight = new Map<string, Promise<unknown>>();
+let cacheEpoch = 0;
+
+const CACHE_ROOTS = [
+  "/messages",
+  "/projects",
+  "/content",
+  "/theme",
+  "/profile",
+  "/languages",
+  "/notifications",
+  "/definitions",
+  "/media",
+];
 
 function adminUrl(path: string): string {
   return `${apiBaseUrl.replace(/\/$/, "")}/admin${path}`;
@@ -40,31 +54,48 @@ function requestMethod(options: RequestOptions): string {
 }
 
 function cacheKey(path: string, options: RequestOptions): string {
-  const token = options.auth === false ? "" : (useAuthStore.getState().accessToken ?? "");
-  return `${token}:${path}`;
+  const scope = options.auth === false ? "public" : "session";
+  return `${scope}:${path}`;
 }
 
 function canCacheGet(path: string, options: RequestOptions): boolean {
   if (requestMethod(options) !== "GET") return false;
   if (options.form || options.body !== undefined) return false;
-  if (path === "/profile" || path.startsWith("/profile/") || path.startsWith("/auth/")) return false;
+  if (path.startsWith("/auth/") || path.startsWith("/profile/password")) return false;
   return true;
 }
 
+function pathMatchesRoot(path: string, root: string): boolean {
+  return path === root || path.startsWith(`${root}/`) || path.startsWith(`${root}?`);
+}
+
+export function peekApiCache<T>(path: string, options: RequestOptions = {}): T | undefined {
+  if (!canCacheGet(path, options)) return undefined;
+  const key = cacheKey(path, options);
+  return getCache.has(key) ? (getCache.get(key) as T) : undefined;
+}
+
 export function clearApiCache(): void {
+  cacheEpoch += 1;
   getCache.clear();
   getInflight.clear();
 }
 
 function invalidateAfterWrite(path: string): void {
-  const roots = ["/messages", "/projects", "/content", "/languages", "/notifications", "/definitions", "/media"];
-  const root = roots.find((item) => path === item || path.startsWith(`${item}/`) || path.startsWith(`${item}?`));
+  cacheEpoch += 1;
+  const root = CACHE_ROOTS.find((item) => pathMatchesRoot(path, item));
   if (!root) {
-    clearApiCache();
+    getCache.clear();
+    getInflight.clear();
     return;
   }
   for (const key of [...getCache.keys()]) {
-    if (key.includes(`:${root}`)) getCache.delete(key);
+    const cachedPath = key.slice(key.indexOf(":") + 1);
+    if (pathMatchesRoot(cachedPath, root)) getCache.delete(key);
+  }
+  for (const key of [...getInflight.keys()]) {
+    const pendingPath = key.slice(key.indexOf(":") + 1);
+    if (pathMatchesRoot(pendingPath, root)) getInflight.delete(key);
   }
 }
 
@@ -165,20 +196,24 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   }
 
   const key = cacheKey(path, options);
-  if (canCacheGet(path, options) && getCache.has(key)) {
+  const reload = options.cache === "reload";
+  if (!reload && canCacheGet(path, options) && getCache.has(key)) {
     return getCache.get(key) as T;
   }
 
-  const pending = getInflight.get(key);
-  if (pending) return pending as Promise<T>;
+  if (!reload) {
+    const pending = getInflight.get(key);
+    if (pending) return pending as Promise<T>;
+  }
 
+  const epoch = cacheEpoch;
   const request = executeRequest<T>(path, options)
     .then((value) => {
-      if (canCacheGet(path, options)) getCache.set(key, value);
+      if (canCacheGet(path, options) && epoch === cacheEpoch) getCache.set(key, value);
       return value;
     })
     .finally(() => {
-      getInflight.delete(key);
+      if (getInflight.get(key) === request) getInflight.delete(key);
     });
 
   getInflight.set(key, request);
