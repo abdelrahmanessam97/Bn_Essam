@@ -1,5 +1,5 @@
-import { PlaceholderPage } from "@/screens/placeholderPage";
+import { LanguagesPage } from "@/screens/languagesPage";
 
 export default function Page() {
-  return <PlaceholderPage title="Languages" />;
+  return <LanguagesPage />;
 }
