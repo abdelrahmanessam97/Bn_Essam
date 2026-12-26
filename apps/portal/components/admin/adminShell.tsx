@@ -44,6 +44,7 @@ import {
   navItemFor,
   type NavItem,
 } from "@/lib/nav";
+import { connectAdminSocket } from "@/lib/realtime";
 import { notifySuccess } from "@/lib/toast";
 import { useAuthStore } from "@/store/authStore";
 import { useThemeStore } from "@/store/themeStore";
@@ -105,6 +106,16 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (hydrated && !accessToken) router.replace("/");
   }, [hydrated, accessToken, router]);
+
+  useEffect(() => {
+    if (!hydrated || !accessToken) return;
+    const disconnect = connectAdminSocket(accessToken, () => {
+      setUnread((count) => count + 1);
+    });
+    return () => {
+      disconnect();
+    };
+  }, [hydrated, accessToken]);
 
   useEffect(() => {
     if (!searchOpen || !accessToken) return;
