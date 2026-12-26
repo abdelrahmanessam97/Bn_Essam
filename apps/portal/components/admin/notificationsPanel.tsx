@@ -154,8 +154,8 @@ export function NotificationsBell({
       >
         <Bell className="size-[17px]" aria-hidden="true" />
         {unread > 0 ? (
-          <span className="absolute -right-1 -top-1 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-1 text-[10px] font-extrabold text-primary-foreground">
-            {unread}
+          <span className="absolute -right-1.5 -top-1.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-1 text-[10px] font-extrabold text-primary-foreground">
+            {unread > 99 ? "99+" : unread}
           </span>
         ) : null}
       </button>

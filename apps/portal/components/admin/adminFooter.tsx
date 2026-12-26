@@ -9,7 +9,7 @@ export function AdminFooter() {
   const year = new Date().getFullYear();
 
   return (
-    <footer className="mt-12 border-t border-border pt-5 pb-2 text-xs text-muted-foreground">
+    <footer className="sticky bottom-0 z-10 mt-auto border-t border-border bg-background/95 py-3 backdrop-blur-md text-xs text-muted-foreground">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div className="flex items-center gap-2.5">
           <BrandLogo size="xs" />
