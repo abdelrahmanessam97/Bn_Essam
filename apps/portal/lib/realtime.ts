@@ -2,6 +2,7 @@
 
 import { io, type Socket } from "socket.io-client";
 import { notifySuccess } from "@/lib/toast";
+import type { NotificationItem } from "@/types/api";
 
 const SOCKET_URL =
   process.env.NEXT_PUBLIC_SOCKET_URL ?? "http://localhost:5000";
@@ -20,7 +21,7 @@ export function dispatchNotificationEvent(detail?: {
 
 export function connectAdminSocket(
   accessToken: string,
-  onNewNotification: () => void,
+  onNewNotification: (unreadCount?: number) => void,
 ): () => void {
   if (typeof window === "undefined" || !accessToken) return () => {};
 
@@ -31,7 +32,7 @@ export function connectAdminSocket(
 
   if (!socketInstance) {
     activeToken = accessToken;
-    socketInstance = io(SOCKET_URL, {
+    socketInstance = io(`${SOCKET_URL}/admin`, {
       auth: { token: accessToken },
       transports: ["websocket", "polling"],
       reconnectionAttempts: 5,
@@ -44,16 +45,20 @@ export function connectAdminSocket(
     subject?: string;
     name?: string;
     href?: string;
+    unreadCount?: number;
+    notification?: Pick<NotificationItem, "title" | "body">;
   }) => {
-    const title = payload?.title ?? "New notification";
+    const title =
+      payload?.notification?.title ?? payload?.title ?? "New inbox message";
     const body =
+      payload?.notification?.body ??
       payload?.body ??
       (payload?.name && payload?.subject
         ? `${payload.name}: ${payload.subject}`
-        : undefined);
+        : "A visitor sent a new contact message.");
+    onNewNotification(payload?.unreadCount);
     notifySuccess(title, body);
     dispatchNotificationEvent({ title, body, href: payload?.href });
-    onNewNotification();
   };
 
   socketInstance.on("notification:new", handleIncoming);
