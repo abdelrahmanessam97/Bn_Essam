@@ -12,7 +12,7 @@ import {
   authInputClassName,
   authSubmitClassName,
 } from "@/components/shared/authScreen";
-import { AeLogo } from "@/components/shared/aeLogo";
+import { BrandLogo } from "@/components/shared/brandLogo";
 import { FieldMessage } from "@/components/shared/fieldMessage";
 import { PasswordInput } from "@/components/shared/passwordInput";
 import { Button } from "@/components/ui/button";
@@ -65,7 +65,7 @@ export function SignInPage() {
         noValidate
       >
         <div className="mb-6 flex items-center gap-3">
-          <AeLogo className="size-11" />
+          <BrandLogo size="md" />
           <div>
             <p className="text-xs font-medium text-muted-foreground">
               Admin Studio

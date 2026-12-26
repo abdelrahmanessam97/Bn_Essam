@@ -83,20 +83,33 @@
   --sidebar-ring: #fe6601;
 }
 
+@keyframes logoOrbitSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.logo-orbit {
+  transform-origin: 24px 24px;
+  animation: logoOrbitSpin 14s linear infinite;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
     scrollbar-width: thin;
-    scrollbar-color: rgb(244 244 245 / 18%) #09090b;
+    scrollbar-color: color-mix(in srgb, var(--foreground) 20%, transparent) var(--background);
   }
 
   html {
-    @apply font-sans scroll-smooth;
-    color-scheme: dark;
+    @apply font-sans scroll-smooth bg-background text-foreground;
   }
 
   body {
-    @apply bg-background text-foreground overflow-x-hidden;
+    @apply bg-background text-foreground overflow-x-hidden transition-colors duration-200;
   }
 
   button:not(:disabled),
@@ -126,45 +139,34 @@
   }
 
   ::-webkit-scrollbar-track {
-    background: #09090b;
+    background: var(--background);
   }
 
   ::-webkit-scrollbar-thumb {
-    background: rgb(244 244 245 / 16%);
+    background: color-mix(in srgb, var(--foreground) 18%, transparent);
     border-radius: 9999px;
-    border: 2px solid #09090b;
+    border: 2px solid var(--background);
     transition: background-color 150ms ease;
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background: rgb(254 102 1 / 65%);
+    background: color-mix(in srgb, var(--primary) 70%, transparent);
   }
 
   ::-webkit-scrollbar-thumb:active {
-    background: #fe6601;
+    background: var(--primary);
   }
 
   ::-webkit-scrollbar-corner {
-    background: #09090b;
-  }
-
-  @keyframes ae-orbit-spin {
-    from {
-      transform: rotate(0deg);
-    }
-    to {
-      transform: rotate(360deg);
-    }
-  }
-
-  .ae-logo-orbit {
-    transform-origin: 24px 24px;
-    animation: ae-orbit-spin 12s linear infinite;
+    background: var(--background);
   }
 
   @media (prefers-reduced-motion: reduce) {
     html {
       scroll-behavior: auto;
+    }
+    .logo-orbit {
+      animation: none !important;
     }
     *,
     *::before,

@@ -11,7 +11,7 @@ import {
   authInputClassName,
   authSubmitClassName,
 } from "@/components/shared/authScreen";
-import { AeLogo } from "@/components/shared/aeLogo";
+import { BrandLogo } from "@/components/shared/brandLogo";
 import { FieldMessage } from "@/components/shared/fieldMessage";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -59,7 +59,7 @@ export function ForgotPasswordPage() {
         noValidate
       >
         <div className="mb-5 flex items-center gap-3">
-          <AeLogo className="size-11" />
+          <BrandLogo size="md" />
           <div>
             <p className="text-xs font-medium text-muted-foreground">
               Admin Studio

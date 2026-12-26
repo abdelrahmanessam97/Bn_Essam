@@ -1,5 +1,5 @@
-import { SectionLoader } from "@/components/shared/spinner";
+import { StudioPageSkeleton } from "@/components/shared/studioSkeletons";
 
 export default function Loading() {
-  return <SectionLoader label="Loading section…" />;
+  return <StudioPageSkeleton />;
 }

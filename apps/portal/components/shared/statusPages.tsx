@@ -6,7 +6,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import Link from "next/link";
-import { AeLogo } from "@/components/shared/aeLogo";
+import { BrandLogo } from "@/components/shared/brandLogo";
 import { Button } from "@/components/ui/button";
 
 interface StatusAction {
@@ -35,20 +35,20 @@ export function StatusPage({
 
   return (
     <main
-      className="flex min-h-screen items-center justify-center px-4 py-10"
+      className="flex min-h-screen items-center justify-center bg-background px-4 py-10 text-foreground"
       style={{
-        background:
-          "radial-gradient(circle at 22% 16%, rgba(254,102,1,0.16), transparent 36%), radial-gradient(circle at 82% 84%, rgba(254,102,1,0.08), transparent 40%), #050506",
+        backgroundImage:
+          "radial-gradient(circle at 22% 16%, color-mix(in srgb, var(--primary) 18%, transparent), transparent 36%), radial-gradient(circle at 82% 84%, color-mix(in srgb, var(--primary) 9%, transparent), transparent 40%)",
       }}
     >
-      <div className="relative w-full max-w-lg overflow-hidden rounded-[22px] border border-border bg-card px-6 py-8 shadow-[0_28px_70px_rgba(0,0,0,0.55)] sm:px-8">
+      <div className="relative w-full max-w-lg overflow-hidden rounded-[22px] border border-border bg-card px-6 py-8 shadow-[0_28px_70px_rgba(0,0,0,0.35)] sm:px-8">
         <div
           className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-primary/70 to-transparent"
           aria-hidden="true"
         />
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <AeLogo className="size-9" />
+            <BrandLogo size="sm" />
             <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Admin Studio
             </span>
