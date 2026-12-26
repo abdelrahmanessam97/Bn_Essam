@@ -1,5 +1,5 @@
-import { PlaceholderPage } from "@/screens/placeholderPage";
+import { InboxPage } from "@/screens/inboxPage";
 
 export default function Page() {
-  return <PlaceholderPage title="Messages Inbox" />;
+  return <InboxPage />;
 }
