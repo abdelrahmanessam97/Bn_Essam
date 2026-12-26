@@ -1,9 +1,9 @@
 "use client";
 
 import {
-  Bell,
   Box,
   Briefcase,
+  ChevronDown,
   ChevronRight,
   Cpu,
   Database,
@@ -27,15 +27,27 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
-import { AeLogo } from "@/components/shared/aeLogo";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AdminFooter } from "@/components/admin/adminFooter";
+import { NotificationsBell } from "@/components/admin/notificationsPanel";
+import { ResetAllButton } from "@/components/admin/resetAllButton";
+import { BrandLogo } from "@/components/shared/brandLogo";
+import { RemoteImage } from "@/components/shared/RemoteImage";
 import { FullPageLoader } from "@/components/shared/spinner";
 import { Input } from "@/components/ui/input";
-import { apiRequest, clearApiCache } from "@/lib/api";
+import { apiRequest, clearApiCache, peekApiCache } from "@/lib/api";
 import { portfolioUrl } from "@/lib/config";
-import { NAV_GROUPS, NAV_ITEMS, navItemFor, type NavItem } from "@/lib/nav";
+import {
+  ALL_STUDIO_ITEMS,
+  NAV_GROUPS,
+  NAV_ITEMS,
+  navItemFor,
+  type NavItem,
+} from "@/lib/nav";
 import { notifySuccess } from "@/lib/toast";
 import { useAuthStore } from "@/store/authStore";
+import { useThemeStore } from "@/store/themeStore";
+import type { MediaData, ThemeSettings } from "@/types/api";
 
 const ICONS: Record<NavItem["icon"], typeof Home> = {
   home: Home,
@@ -56,6 +68,12 @@ const ICONS: Record<NavItem["icon"], typeof Home> = {
   globe: Globe,
 };
 
+function initialsFor(name?: string): string {
+  if (!name) return "AD";
+  const parts = name.trim().split(/\s+/).slice(0, 2);
+  return parts.map((part) => part[0]?.toUpperCase() ?? "").join("") || "AD";
+}
+
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -64,12 +82,18 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const refreshToken = useAuthStore((state) => state.refreshToken);
   const admin = useAuthStore((state) => state.admin);
   const clearSession = useAuthStore((state) => state.clearSession);
+  const setStudioTheme = useThemeStore((state) => state.setTheme);
+  const setStudioLogoUrl = useThemeStore((state) => state.setLogoUrl);
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [studioEpoch, setStudioEpoch] = useState(0);
   const [query, setQuery] = useState("");
   const [unread, setUnread] = useState(0);
+  const profileRef = useRef<HTMLDivElement | null>(null);
   const current = navItemFor(pathname);
+  const isProfileActive = pathname === "/profile";
 
   useEffect(() => {
     if (hydrated && !accessToken) router.replace("/");
@@ -78,19 +102,53 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (!hydrated || !accessToken) return;
     let active = true;
-    apiRequest<{ success: true; data: { count: number } }>(
+    const cachedUnread = peekApiCache<{ success: true; data: { count: number } }>(
       "/notifications/unread-count",
-    )
-      .then((result) => {
-        if (active) setUnread(result.data.count);
-      })
-      .catch(() => {
-        if (active) setUnread(0);
-      });
+    );
+    const cachedTheme = peekApiCache<{ success: true; data: ThemeSettings }>("/theme");
+    const cachedLogo = peekApiCache<{ success: true; data: MediaData[] }>(
+      "/media?page=1&limit=1&kind=logo",
+    );
+    if (cachedUnread) setUnread(cachedUnread.data.count);
+    if (cachedTheme) {
+      setStudioTheme(cachedTheme.data.colors, cachedTheme.data.activePreset);
+    }
+    if (cachedLogo?.data[0]?.url) setStudioLogoUrl(cachedLogo.data[0].url);
+    if (!cachedUnread) {
+      apiRequest<{ success: true; data: { count: number } }>(
+        "/notifications/unread-count",
+      )
+        .then((result) => {
+          if (active) setUnread(result.data.count);
+        })
+        .catch(() => {
+          if (active) setUnread(0);
+        });
+    }
+    if (!cachedTheme) {
+      apiRequest<{ success: true; data: ThemeSettings }>("/theme")
+        .then((result) => {
+          if (active) {
+            setStudioTheme(result.data.colors, result.data.activePreset);
+          }
+        })
+        .catch(() => {});
+    }
+    if (!cachedLogo) {
+      apiRequest<{ success: true; data: MediaData[] }>(
+        "/media?page=1&limit=1&kind=logo",
+      )
+        .then((result) => {
+          if (active && result.data[0]?.url) {
+            setStudioLogoUrl(result.data[0].url);
+          }
+        })
+        .catch(() => {});
+    }
     return () => {
       active = false;
     };
-  }, [hydrated, accessToken]);
+  }, [hydrated, accessToken, setStudioLogoUrl, setStudioTheme]);
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -109,23 +167,34 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       } else if (event.key === "Escape") {
         setSearchOpen(false);
         setMenuOpen(false);
+        setProfileOpen(false);
+      }
+    }
+    function onPointerDown(event: MouseEvent) {
+      if (
+        profileRef.current &&
+        !profileRef.current.contains(event.target as Node)
+      ) {
+        setProfileOpen(false);
       }
     }
     function onOpenSearch() {
       setSearchOpen(true);
     }
     window.addEventListener("keydown", onKey);
+    window.addEventListener("mousedown", onPointerDown);
     window.addEventListener("portal-open-search", onOpenSearch);
     return () => {
       window.removeEventListener("keydown", onKey);
+      window.removeEventListener("mousedown", onPointerDown);
       window.removeEventListener("portal-open-search", onOpenSearch);
     };
   }, []);
 
   const results = useMemo(() => {
     const text = query.trim().toLowerCase();
-    if (!text) return NAV_ITEMS;
-    return NAV_ITEMS.filter(
+    if (!text) return ALL_STUDIO_ITEMS;
+    return ALL_STUDIO_ITEMS.filter(
       (item) =>
         item.label.toLowerCase().includes(text) ||
         item.group.toLowerCase().includes(text),
@@ -144,6 +213,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     } finally {
       clearApiCache();
       clearSession();
+      setProfileOpen(false);
       notifySuccess("Signed out", "Your admin session has ended.");
       router.replace("/");
       setSigningOut(false);
@@ -155,119 +225,181 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   return (
     <>
       {!sessionReady ? <FullPageLoader label="Checking your session…" /> : null}
-      <div className={sessionReady ? "min-h-screen bg-background" : "hidden"}>
-        <header className="sticky top-0 z-[70] border-b border-border bg-[color-mix(in_srgb,var(--sidebar)_94%,transparent)] backdrop-blur-[16px]">
+      <div
+        className={
+          sessionReady
+            ? "min-h-screen bg-background lg:flex lg:h-screen lg:flex-col lg:overflow-hidden"
+            : "hidden"
+        }
+      >
+        <header className="sticky top-0 z-[70] shrink-0 border-b border-border bg-[color-mix(in_srgb,var(--sidebar)_94%,transparent)] backdrop-blur-[16px]">
           <div className="mx-auto flex w-full max-w-[1600px] items-center justify-between gap-2 px-4 py-2.5 sm:px-6 sm:py-3">
-          <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
-            <button
-              type="button"
-              className="inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-border bg-background text-muted-foreground transition-colors duration-200 hover:border-primary hover:text-foreground lg:hidden"
-              aria-label="Open navigation menu"
-              onClick={() => setMenuOpen(true)}
-            >
-              <Menu className="size-4" aria-hidden="true" />
-            </button>
-            <Link
-              href="/overview"
-              className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center"
-              aria-label="Admin Studio home"
-            >
-              <AeLogo className="size-7" decorative />
-            </Link>
-            <div className="min-w-0">
-              <div className="flex min-w-0 items-center gap-1.5 text-sm font-bold">
+            <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
+              <button
+                type="button"
+                className="inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-border bg-background text-muted-foreground transition-colors duration-200 hover:border-primary hover:text-foreground lg:hidden"
+                aria-label="Open navigation menu"
+                onClick={() => setMenuOpen(true)}
+              >
+                <Menu className="size-4" aria-hidden="true" />
+              </button>
+              <Link
+                href="/overview"
+                className="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-lg transition-transform duration-200 hover:scale-105"
+                aria-label="Admin Studio home"
+              >
+                <BrandLogo size="sm" />
+              </Link>
+              <div className="min-w-0">
                 <Link
                   href="/overview"
-                  className="truncate transition-colors duration-200 hover:text-primary"
+                  className="block truncate text-sm font-bold transition-colors duration-200 hover:text-primary"
                 >
                   Admin Studio
                 </Link>
-                <ChevronRight
-                  className="size-3.5 shrink-0 text-muted-foreground/70"
-                  aria-hidden="true"
-                />
-                <span className="truncate text-xs font-medium text-muted-foreground">
-                  {current?.label ?? "Overview"}
-                </span>
+                <p className="hidden truncate text-xs text-muted-foreground md:block">
+                  Edits sync directly to your portfolio website.
+                </p>
               </div>
-              <p className="hidden truncate text-xs text-muted-foreground md:block">
-                Edits sync directly to your portfolio website.
-              </p>
             </div>
-          </div>
 
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            <button
-              type="button"
-              className="inline-flex h-10 min-w-10 cursor-pointer items-center justify-center gap-2 rounded-lg border border-border bg-background px-0 text-xs text-muted-foreground transition-colors duration-200 hover:border-primary hover:text-foreground sm:h-9 sm:min-w-[200px] sm:justify-between sm:px-3"
-              aria-label="Search every setting"
-              onClick={() => setSearchOpen(true)}
-            >
-              <span className="inline-flex items-center gap-2">
-                <Search className="size-3.5 shrink-0" aria-hidden="true" />
-                <span className="hidden sm:inline">Search settings…</span>
-              </span>
-              <kbd className="hidden rounded border border-border bg-card px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground sm:inline">
-                ⌘K
-              </kbd>
-            </button>
-
-            <a
-              href={portfolioUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="hidden h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors duration-200 hover:border-primary hover:text-primary md:inline-flex"
-            >
-              <span>Live site</span>
-              <ExternalLink className="size-3.5" aria-hidden="true" />
-            </a>
-
-            <Link
-              href="/inbox"
-              className="relative inline-flex size-10 cursor-pointer items-center justify-center rounded-lg border border-border bg-background text-muted-foreground transition-colors duration-200 hover:border-primary hover:text-foreground sm:size-9"
-              aria-label={
-                unread > 0
-                  ? `Notifications (${unread} unread)`
-                  : "Notifications"
-              }
-            >
-              <Bell className="size-[17px]" aria-hidden="true" />
-              {unread > 0 ? (
-                <span className="absolute -right-1 -top-1 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-1 text-[10px] font-extrabold text-primary-foreground">
-                  {unread}
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+              <button
+                type="button"
+                className="inline-flex h-10 min-w-10 cursor-pointer items-center justify-center gap-2 rounded-lg border border-border bg-background px-0 text-xs text-muted-foreground transition-colors duration-200 hover:border-primary hover:text-foreground sm:h-9 sm:min-w-[200px] sm:justify-between sm:px-3"
+                aria-label="Search every setting"
+                onClick={() => setSearchOpen(true)}
+              >
+                <span className="inline-flex items-center gap-2">
+                  <Search className="size-3.5 shrink-0" aria-hidden="true" />
+                  <span className="hidden sm:inline">Search settings…</span>
                 </span>
-              ) : null}
-            </Link>
+                <kbd className="hidden rounded border border-border bg-card px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground sm:inline">
+                  ⌘K
+                </kbd>
+              </button>
 
-            <Link
-              href="/profile"
-              className="hidden h-9 cursor-pointer items-center gap-2 rounded-lg border border-border bg-background px-2.5 text-xs font-medium text-foreground transition-colors duration-200 hover:border-primary sm:inline-flex"
-              aria-label="Open admin profile"
-            >
-              <User className="size-3.5 text-primary" aria-hidden="true" />
-              <span className="max-w-[100px] truncate">
-                {admin?.name ?? "Admin"}
-              </span>
-            </Link>
+              <ResetAllButton
+                onReset={() => setStudioEpoch((value) => value + 1)}
+              />
 
-            <button
-              type="button"
-              disabled={signingOut}
-              className="inline-flex size-10 cursor-pointer items-center justify-center rounded-lg border border-border bg-background text-muted-foreground transition-colors duration-200 hover:border-destructive/60 hover:text-destructive disabled:cursor-not-allowed disabled:opacity-50 sm:size-9"
-              aria-label="Sign out"
-              onClick={() => void signOut()}
-            >
-              {signingOut ? (
-                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-              ) : (
-                <LogOut className="size-[17px]" aria-hidden="true" />
-              )}
-            </button>
-          </div>
+              <a
+                href={portfolioUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="hidden h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors duration-200 hover:border-primary hover:text-primary md:inline-flex"
+              >
+                <span>Live site</span>
+                <ExternalLink className="size-3.5" aria-hidden="true" />
+              </a>
+
+              <NotificationsBell
+                unread={unread}
+                onUnreadChange={setUnread}
+              />
+
+              <div ref={profileRef} className="relative">
+                <button
+                  type="button"
+                  aria-haspopup="menu"
+                  aria-expanded={profileOpen}
+                  aria-label="Account menu"
+                  onClick={() => setProfileOpen((open) => !open)}
+                  className={`inline-flex h-10 cursor-pointer items-center gap-2 rounded-lg border bg-background px-2 text-xs font-medium transition-colors duration-200 sm:h-9 sm:px-2.5 ${
+                    isProfileActive || profileOpen
+                      ? "border-primary text-foreground"
+                      : "border-border text-foreground hover:border-primary"
+                  }`}
+                >
+                  {admin?.avatarUrl ? (
+                    <RemoteImage
+                      src={admin.avatarUrl}
+                      alt=""
+                      className="size-6 shrink-0 rounded-full border border-border object-cover"
+                    />
+                  ) : (
+                    <span className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/15 text-[10px] font-extrabold text-primary">
+                      {initialsFor(admin?.name)}
+                    </span>
+                  )}
+                  <span className="hidden max-w-[110px] truncate sm:inline">
+                    {admin?.name ?? "Admin"}
+                  </span>
+                  <ChevronDown
+                    className={`size-3.5 text-muted-foreground transition-transform duration-200 ${
+                      profileOpen ? "rotate-180" : ""
+                    }`}
+                    aria-hidden="true"
+                  />
+                </button>
+
+                {profileOpen ? (
+                  <div
+                    role="menu"
+                    className="absolute end-0 mt-2 w-60 overflow-hidden rounded-xl border border-border bg-card p-1.5 shadow-[0_22px_55px_rgba(0,0,0,0.6)]"
+                  >
+                    <div className="border-b border-border px-2.5 py-2">
+                      <p className="truncate text-xs font-semibold text-foreground">
+                        {admin?.name ?? "Admin"}
+                      </p>
+                      {admin?.email ? (
+                        <p className="truncate text-[11px] text-muted-foreground">
+                          {admin.email}
+                        </p>
+                      ) : null}
+                    </div>
+
+                    <div className="py-1">
+                      <Link
+                        href="/profile"
+                        role="menuitem"
+                        onClick={() => setProfileOpen(false)}
+                        className={`flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors duration-150 ${
+                          isProfileActive
+                            ? "bg-primary/12 text-primary"
+                            : "text-foreground hover:bg-accent"
+                        }`}
+                      >
+                        <User className="size-3.5 shrink-0 text-primary" aria-hidden="true" />
+                        <span>Profile &amp; security</span>
+                      </Link>
+                      <a
+                        href={portfolioUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        role="menuitem"
+                        onClick={() => setProfileOpen(false)}
+                        className="flex cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs font-medium text-foreground transition-colors duration-150 hover:bg-accent md:hidden"
+                      >
+                        <span>View live site</span>
+                        <ExternalLink className="size-3.5 text-muted-foreground" aria-hidden="true" />
+                      </a>
+                    </div>
+
+                    <div className="border-t border-border pt-1">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        disabled={signingOut}
+                        onClick={() => void signOut()}
+                        className="flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-destructive transition-colors duration-150 hover:bg-destructive/10 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {signingOut ? (
+                          <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                        ) : (
+                          <LogOut className="size-3.5 shrink-0" aria-hidden="true" />
+                        )}
+                        <span>{signingOut ? "Signing out…" : "Sign out"}</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            </div>
           </div>
         </header>
 
-        <div className="mx-auto w-full max-w-[1600px] lg:grid lg:min-h-[calc(100vh-61px)] lg:grid-cols-12">
+        <div className="mx-auto w-full max-w-[1600px] lg:grid lg:min-h-0 lg:flex-1 lg:grid-cols-12 lg:overflow-hidden">
           {menuOpen ? (
             <button
               type="button"
@@ -279,7 +411,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
           <aside
             aria-label="Admin navigation"
-            className={`fixed inset-y-0 left-0 z-[90] w-[min(20rem,88vw)] overflow-y-auto border-r border-border bg-sidebar px-3 py-4 transition-transform duration-200 lg:static lg:col-span-3 lg:block lg:w-auto lg:translate-x-0 lg:bg-sidebar/60 xl:col-span-2 ${
+            className={`fixed inset-y-0 start-0 z-[90] w-[min(20rem,88vw)] overflow-y-auto overscroll-contain border-e border-border bg-sidebar px-3 py-4 transition-transform duration-200 lg:static lg:col-span-3 lg:block lg:h-full lg:w-auto lg:translate-x-0 lg:bg-sidebar/60 xl:col-span-2 ${
               menuOpen ? "block translate-x-0" : "hidden lg:block"
             }`}
           >
@@ -315,7 +447,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                           aria-current={active ? "page" : undefined}
                           className={`flex min-h-10 cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-xs transition-colors duration-150 lg:min-h-9 ${
                             active
-                              ? "bg-primary font-semibold text-primary-foreground shadow-[0_6px_18px_rgba(254,102,1,0.22)]"
+                              ? "bg-primary font-semibold text-primary-foreground shadow-[0_6px_18px_color-mix(in_srgb,var(--primary)_28%,transparent)]"
                               : "font-medium text-muted-foreground hover:bg-card hover:text-foreground"
                           }`}
                         >
@@ -333,8 +465,45 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             ))}
           </aside>
 
-          <main className="min-w-0 px-4 py-5 sm:px-6 sm:py-6 lg:col-span-9 lg:px-8 lg:py-8 xl:col-span-10">
-            <div className="mx-auto w-full max-w-6xl">{children}</div>
+          <main className="min-w-0 overflow-x-hidden px-4 py-5 sm:px-6 sm:py-6 lg:col-span-9 lg:h-full lg:overflow-y-auto lg:overscroll-contain lg:px-8 lg:py-7 xl:col-span-10">
+            <div className="grid min-h-full w-full min-w-0 grid-cols-1">
+              <nav
+                aria-label="Breadcrumb"
+                className="mb-5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"
+              >
+                <Link
+                  href="/overview"
+                  className="inline-flex cursor-pointer items-center gap-1.5 font-medium transition-colors duration-150 hover:text-primary"
+                >
+                  <Home className="size-3.5" aria-hidden="true" />
+                  <span>Studio</span>
+                </Link>
+                {current?.group ? (
+                  <>
+                    <ChevronRight
+                      className="size-3.5 shrink-0 text-muted-foreground/60"
+                      aria-hidden="true"
+                    />
+                    <span>{current.group}</span>
+                  </>
+                ) : null}
+                <ChevronRight
+                  className="size-3.5 shrink-0 text-muted-foreground/60"
+                  aria-hidden="true"
+                />
+                <span
+                  aria-current="page"
+                  className="font-semibold text-foreground"
+                >
+                  {current?.label ?? "Overview"}
+                </span>
+              </nav>
+
+              <div className="flex-1" key={studioEpoch}>
+                {children}
+              </div>
+              <AdminFooter />
+            </div>
           </main>
         </div>
 
