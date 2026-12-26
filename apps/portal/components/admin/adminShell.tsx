@@ -47,7 +47,12 @@ import {
 import { notifySuccess } from "@/lib/toast";
 import { useAuthStore } from "@/store/authStore";
 import { useThemeStore } from "@/store/themeStore";
-import type { MediaData, ThemeSettings } from "@/types/api";
+import type {
+  MediaData,
+  MessageData,
+  ProjectSummary,
+  ThemeSettings,
+} from "@/types/api";
 
 const ICONS: Record<NavItem["icon"], typeof Home> = {
   home: Home,
@@ -91,6 +96,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const [studioEpoch, setStudioEpoch] = useState(0);
   const [query, setQuery] = useState("");
   const [unread, setUnread] = useState(0);
+  const [searchProjects, setSearchProjects] = useState<ProjectSummary[]>([]);
+  const [searchMessages, setSearchMessages] = useState<MessageData[]>([]);
   const profileRef = useRef<HTMLDivElement | null>(null);
   const current = navItemFor(pathname);
   const isProfileActive = pathname === "/profile";
@@ -98,6 +105,56 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (hydrated && !accessToken) router.replace("/");
   }, [hydrated, accessToken, router]);
+
+  useEffect(() => {
+    if (!searchOpen || !accessToken) return;
+    let active = true;
+    void Promise.allSettled([
+      apiRequest<{ success: true; data: ProjectSummary[] }>(
+        "/projects?page=1&limit=20",
+      ),
+      apiRequest<{ success: true; data: MessageData[] }>(
+        "/messages?page=1&limit=20",
+      ),
+    ]).then(([projectsResult, messagesResult]) => {
+      if (!active) return;
+      if (projectsResult.status === "fulfilled") {
+        setSearchProjects(projectsResult.value.data);
+      }
+      if (messagesResult.status === "fulfilled") {
+        setSearchMessages(messagesResult.value.data);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [searchOpen, accessToken]);
+
+  const trimmedQuery = query.trim().toLowerCase();
+  const projectResults = useMemo(() => {
+    if (!trimmedQuery) return [];
+    return searchProjects
+      .filter(
+        (p) =>
+          p.title.en.toLowerCase().includes(trimmedQuery) ||
+          (p.title.ar ?? "").toLowerCase().includes(trimmedQuery) ||
+          p.category.en.toLowerCase().includes(trimmedQuery) ||
+          (p.scope ?? "").toLowerCase().includes(trimmedQuery),
+      )
+      .slice(0, 5);
+  }, [searchProjects, trimmedQuery]);
+
+  const messageResults = useMemo(() => {
+    if (!trimmedQuery) return [];
+    return searchMessages
+      .filter(
+        (m) =>
+          m.name.toLowerCase().includes(trimmedQuery) ||
+          m.email.toLowerCase().includes(trimmedQuery) ||
+          m.subject.toLowerCase().includes(trimmedQuery),
+      )
+      .slice(0, 5);
+  }, [searchMessages, trimmedQuery]);
 
   useEffect(() => {
     if (!hydrated || !accessToken) return;
@@ -545,9 +602,11 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               </div>
 
               <div className="max-h-72 overflow-y-auto p-2">
-                {results.length === 0 ? (
+                {results.length === 0 &&
+                projectResults.length === 0 &&
+                messageResults.length === 0 ? (
                   <p className="px-3 py-8 text-center text-sm text-muted-foreground">
-                    No settings match &ldquo;{query}&rdquo;.
+                    No settings, projects, or messages match &ldquo;{query}&rdquo;.
                   </p>
                 ) : (
                   <div className="flex flex-col gap-0.5">
@@ -578,6 +637,54 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                         </Link>
                       );
                     })}
+                    {projectResults.map((project) => (
+                      <Link
+                        key={`project-${project.id}`}
+                        href="/sections/projects"
+                        className="flex cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors duration-150 hover:bg-accent"
+                        onClick={() => {
+                          setSearchOpen(false);
+                          setQuery("");
+                        }}
+                      >
+                        <span className="flex min-w-0 items-center gap-2.5">
+                          <Layers
+                            className="size-4 shrink-0 text-primary"
+                            aria-hidden="true"
+                          />
+                          <span className="truncate font-medium">
+                            {project.title.en}
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-[11px] text-muted-foreground">
+                          Project
+                        </span>
+                      </Link>
+                    ))}
+                    {messageResults.map((msg) => (
+                      <Link
+                        key={`msg-${msg.id}`}
+                        href="/inbox"
+                        className="flex cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors duration-150 hover:bg-accent"
+                        onClick={() => {
+                          setSearchOpen(false);
+                          setQuery("");
+                        }}
+                      >
+                        <span className="flex min-w-0 items-center gap-2.5">
+                          <Mail
+                            className="size-4 shrink-0 text-primary"
+                            aria-hidden="true"
+                          />
+                          <span className="truncate font-medium">
+                            {msg.subject}
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-[11px] text-muted-foreground">
+                          Message · {msg.name}
+                        </span>
+                      </Link>
+                    ))}
                   </div>
                 )}
               </div>
