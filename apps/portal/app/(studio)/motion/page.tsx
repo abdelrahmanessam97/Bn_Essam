@@ -1,5 +1,5 @@
-import { PlaceholderPage } from "@/screens/placeholderPage";
+import { MotionPage } from "@/screens/motionPage";
 
 export default function Page() {
-  return <PlaceholderPage title="Animations & Layout" />;
+  return <MotionPage />;
 }
