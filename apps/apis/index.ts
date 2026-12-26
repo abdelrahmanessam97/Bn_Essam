@@ -3,6 +3,7 @@ import express from "express";
 import mongoose from "mongoose";
 import { env } from "./src/config/env.js";
 import bootstrap from "./src/app.controller.js";
+import { startCleanupJob, stopCleanupJob } from "./src/jobs/cleanup.js";
 import { closeSocketServer, startSocketServer } from "./src/sockets/index.js";
 
 const app = express();
@@ -10,6 +11,7 @@ const server = http.createServer(app);
 
 await bootstrap(app);
 startSocketServer(server);
+startCleanupJob();
 
 const LISTEN_RETRY_DELAY_MS = 1000;
 const MAX_LISTEN_RETRIES = 5;
@@ -32,6 +34,7 @@ server.listen(env.PORT, () => {
 async function shutdown(signal: string): Promise<void> {
   console.log(`Received ${signal}, shutting down HTTP server...`);
   try {
+    await stopCleanupJob();
     await closeSocketServer();
     await mongoose.disconnect();
     process.exit(0);
