@@ -1,5 +1,5 @@
-import { PlaceholderPage } from "@/screens/placeholderPage";
+import { ColorsPage } from "@/screens/colorsPage";
 
 export default function Page() {
-  return <PlaceholderPage title="Colors" />;
+  return <ColorsPage />;
 }
