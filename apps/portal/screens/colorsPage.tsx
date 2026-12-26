@@ -4,20 +4,25 @@ import {
   Check,
   Copy,
   Eye,
-  Loader2,
   Palette,
   RotateCcw,
   Sparkles,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import {
+  memo,
+  startTransition,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { BrandLogo } from "@/components/shared/brandLogo";
 import { FieldMessage } from "@/components/shared/fieldMessage";
 import {
   Card,
   ErrorBanner,
   PageHeader,
-  SyncStatusBadge,
-  type SyncState,
+  SaveDirtyButton,
 } from "@/components/shared/pageHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -25,7 +30,11 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiRequest, applyFieldErrors } from "@/lib/api";
 import { themeColorsSchema } from "@/lib/schemas";
-import { contrastForeground, parseRgb } from "@/lib/themeDom";
+import {
+  applyStudioThemeToDom,
+  contrastForeground,
+  parseRgb,
+} from "@/lib/themeDom";
 import { notifyError, notifySuccess } from "@/lib/toast";
 import { useRemote } from "@/lib/useRemote";
 import { useThemeStore } from "@/store/themeStore";
@@ -45,16 +54,93 @@ const COLOR_FIELDS: {
 ];
 
 const HEX6 = /^#[0-9a-fA-F]{6}$/;
+const SCRUB_RELEASE_MS = 180;
+
+function normalizeColor(value: string): string {
+  return value.trim().toLowerCase();
+}
+
+function colorsEqual(a: ThemeColors, b: ThemeColors): boolean {
+  return COLOR_FIELDS.every(
+    ({ key }) => normalizeColor(a[key]) === normalizeColor(b[key]),
+  );
+}
+
+function findMatchingPreset(
+  presets: ThemeSettings["presets"],
+  colors: ThemeColors,
+): string | null {
+  const match = presets.find((preset) => colorsEqual(preset.colors, colors));
+  return match?.id ?? null;
+}
 
 function toPickerHex(value: string): string {
-  if (HEX6.test(value.trim())) return value.trim();
+  if (HEX6.test(value.trim())) return value.trim().toLowerCase();
   const { r, g, b } = parseRgb(value);
   const hex = (n: number) => n.toString(16).padStart(2, "0");
   return `#${hex(r)}${hex(g)}${hex(b)}`;
 }
 
+const ColorPickerSwatch = memo(function ColorPickerSwatch({
+  fieldKey,
+  label,
+  displayColor,
+  pickerHex,
+  onPick,
+}: {
+  fieldKey: keyof ThemeColors;
+  label: string;
+  displayColor: string;
+  pickerHex: string;
+  onPick: (key: keyof ThemeColors, hex: string) => void;
+}) {
+  const swatchRef = useRef<HTMLSpanElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const lastEmittedRef = useRef(pickerHex.toLowerCase());
+
+  useEffect(() => {
+    if (swatchRef.current) {
+      swatchRef.current.style.background = displayColor;
+    }
+  }, [displayColor]);
+
+  useEffect(() => {
+    const normalized = pickerHex.toLowerCase();
+    if (inputRef.current && normalized !== lastEmittedRef.current) {
+      lastEmittedRef.current = normalized;
+      inputRef.current.value = normalized;
+    }
+  }, [pickerHex]);
+
+  return (
+    <label className="relative inline-flex size-9 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-lg border border-border shadow-xs">
+      <span
+        ref={swatchRef}
+        className="size-full"
+        style={{ background: displayColor }}
+        aria-hidden="true"
+      />
+      <input
+        ref={inputRef}
+        type="color"
+        aria-label={`${label} color picker`}
+        defaultValue={pickerHex}
+        onChange={(event) => {
+          const raw = event.target.value;
+          lastEmittedRef.current = raw.toLowerCase();
+          if (swatchRef.current) {
+            swatchRef.current.style.background = raw;
+          }
+          onPick(fieldKey, raw.toUpperCase());
+        }}
+        className="absolute inset-0 size-full cursor-pointer opacity-0"
+      />
+    </label>
+  );
+});
+
 export function ColorsPage() {
-  const { data, loading, error, reload } = useRemote<{
+  const { data, loading, error, reload, mutate } = useRemote<{
     success: true;
     data: ThemeSettings;
   }>("/theme");
@@ -65,12 +151,12 @@ export function ColorsPage() {
         <span className="sr-only">Loading colors…</span>
         <PageHeader
           title="Colors & Studio Theme"
-          description="1-click presets and fine-grained tokens sync automatically to your Portfolio Website, Admin Studio, and AE Brand Logo."
-          actions={<Skeleton className="h-9 w-24 rounded-lg" />}
+          description="Preview presets and fine-grained color tokens live across your Studio, then click Save changes to sync with your Portfolio Website."
+          actions={<Skeleton className="h-10 w-32 rounded-lg" />}
         />
         <Card
-          title="1-Click Theme Presets"
-          description="Select a curated studio palette to apply immediately."
+          title="Theme Presets"
+          description="Select a curated studio palette to preview live, then save to sync."
           icon={<Palette className="size-4" aria-hidden="true" />}
         >
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -103,7 +189,7 @@ export function ColorsPage() {
         <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)]">
           <Card
             title="Fine-Grained Color Tokens"
-            description="Adjust any token below — changes auto-save and update your Studio UI live."
+            description="Adjust any token below to preview live across your Studio UI, then click Save changes to sync."
             icon={<Sparkles className="size-4" aria-hidden="true" />}
           >
             <div className="grid gap-4 sm:grid-cols-2">
@@ -128,7 +214,7 @@ export function ColorsPage() {
           </Card>
 
           <Card
-            title="Live Synced Mini-Stage"
+            title="Live Mini-Stage"
             description="Real-time preview of your portfolio & brand emblem."
             icon={<Eye className="size-4" aria-hidden="true" />}
           >
@@ -142,63 +228,139 @@ export function ColorsPage() {
   if (error && !data) return <ErrorBanner message={error} onRetry={reload} />;
   if (!data) return null;
 
-  return <ColorsBody theme={data.data} onSaved={reload} />;
+  return (
+    <ColorsBody
+      theme={data.data}
+      onSynced={(nextTheme) =>
+        mutate((current) => ({ ...current, data: nextTheme }))
+      }
+    />
+  );
 }
 
 function ColorsBody({
   theme,
-  onSaved,
+  onSynced,
 }: {
   theme: ThemeSettings;
-  onSaved: () => void;
+  onSynced: (next: ThemeSettings) => void;
 }) {
   const setStudioTheme = useThemeStore((state) => state.setTheme);
+  const logoUrl = useThemeStore((state) => state.logoUrl);
+
   const [savedColors, setSavedColors] = useState<ThemeColors>(theme.colors);
+  const [savedPreset, setSavedPreset] = useState(theme.activePreset);
   const [colors, setColors] = useState<ThemeColors>(theme.colors);
   const [activePreset, setActivePreset] = useState(theme.activePreset);
   const [errors, setErrors] = useState<
     Partial<Record<keyof ThemeColors, string>>
   >({});
-  const [syncState, setSyncState] = useState<SyncState>("synced");
-  const [applying, setApplying] = useState<string | null>(null);
-  const debounceRef = useRef<number | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const lastSyncedAtRef = useRef(theme.updatedAt);
+  const savedColorsRef = useRef(theme.colors);
+  const savedPresetRef = useRef(theme.activePreset);
+  const draftColorsRef = useRef(theme.colors);
+  const logoUrlRef = useRef(logoUrl);
+  const presetsRef = useRef(theme.presets);
+  const rafRef = useRef<number | null>(null);
+  const scrubTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    savedColorsRef.current = savedColors;
+    savedPresetRef.current = savedPreset;
+    logoUrlRef.current = logoUrl;
+    presetsRef.current = theme.presets;
+  }, [savedColors, savedPreset, logoUrl, theme.presets]);
+
+  useEffect(() => {
+    if (theme.updatedAt === lastSyncedAtRef.current) return;
+    lastSyncedAtRef.current = theme.updatedAt;
+    if (rafRef.current !== null) {
+      window.cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    draftColorsRef.current = theme.colors;
+    savedColorsRef.current = theme.colors;
+    savedPresetRef.current = theme.activePreset;
+    setSavedColors(theme.colors);
+    setSavedPreset(theme.activePreset);
+    setColors(theme.colors);
+    setActivePreset(theme.activePreset);
+    setErrors({});
+    setSaveError(null);
+    setStudioTheme(theme.colors, theme.activePreset);
+  }, [theme.updatedAt, theme.colors, theme.activePreset, setStudioTheme]);
 
   useEffect(() => {
     setStudioTheme(theme.colors, theme.activePreset);
-  }, [theme.colors, theme.activePreset, setStudioTheme]);
-
-  useEffect(() => {
     return () => {
-      if (debounceRef.current) window.clearTimeout(debounceRef.current);
+      if (rafRef.current !== null) window.cancelAnimationFrame(rafRef.current);
+      if (scrubTimerRef.current !== null) {
+        window.clearTimeout(scrubTimerRef.current);
+      }
+      document.documentElement.removeAttribute("data-theme-scrubbing");
+      applyStudioThemeToDom(savedColorsRef.current, logoUrlRef.current);
     };
+    // Initial theme setup and revert of any unsaved live preview on unmount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function persistColors(nextColors: ThemeColors, nextPreset: string) {
-    setSyncState("saving");
-    try {
-      await apiRequest("/theme", {
-        method: "PATCH",
-        body: { activePreset: nextPreset, colors: nextColors },
-      });
-      setSavedColors(nextColors);
-      setSyncState("synced");
-      notifySuccess("Colors synced", "Studio & website palette updated.");
-    } catch (reason) {
-      setSyncState("error");
-      const message = applyFieldErrors(reason, (field, issue) => {
-        const key = field.split(".").pop() as keyof ThemeColors;
-        setErrors((current) => ({ ...current, [key]: issue.message }));
-      });
-      notifyError("Could not sync colors", message ?? undefined);
+  const markThemeScrubbing = useCallback(() => {
+    document.documentElement.setAttribute("data-theme-scrubbing", "true");
+    if (scrubTimerRef.current !== null) {
+      window.clearTimeout(scrubTimerRef.current);
     }
-  }
+    scrubTimerRef.current = window.setTimeout(() => {
+      scrubTimerRef.current = null;
+      document.documentElement.removeAttribute("data-theme-scrubbing");
+    }, SCRUB_RELEASE_MS);
+  }, []);
 
-  function update(key: keyof ThemeColors, value: string) {
-    const next = { ...colors, [key]: value };
+  const handlePickerChange = useCallback(
+    (key: keyof ThemeColors, hex: string) => {
+      const next = { ...draftColorsRef.current, [key]: hex };
+      draftColorsRef.current = next;
+      markThemeScrubbing();
+
+      if (rafRef.current === null) {
+        rafRef.current = window.requestAnimationFrame(() => {
+          rafRef.current = null;
+          const latest = draftColorsRef.current;
+          const latestPreset = colorsEqual(latest, savedColorsRef.current)
+            ? savedPresetRef.current
+            : (findMatchingPreset(presetsRef.current, latest) ?? "custom");
+
+          applyStudioThemeToDom(latest, logoUrlRef.current);
+          startTransition(() => {
+            setColors(latest);
+            setActivePreset(latestPreset);
+            setErrors({});
+            setSaveError(null);
+          });
+        });
+      }
+    },
+    [markThemeScrubbing],
+  );
+
+  function handleTextChange(key: keyof ThemeColors, value: string) {
+    if (rafRef.current !== null) {
+      window.cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+
+    const next = { ...draftColorsRef.current, [key]: value };
+    draftColorsRef.current = next;
+
+    const matchedPreset = colorsEqual(next, savedColorsRef.current)
+      ? savedPresetRef.current
+      : (findMatchingPreset(theme.presets, next) ?? "custom");
+
     setColors(next);
-    setActivePreset("custom");
-
-    if (debounceRef.current) window.clearTimeout(debounceRef.current);
+    setActivePreset(matchedPreset);
+    setSaveError(null);
 
     const parsed = themeColorsSchema.safeParse(next);
     if (!parsed.success) {
@@ -207,58 +369,126 @@ function ColorsBody({
         nextErrors[issue.path[0] as keyof ThemeColors] = issue.message;
       }
       setErrors(nextErrors);
-      setSyncState("error");
       return;
     }
 
     setErrors({});
-    setStudioTheme(parsed.data, "custom");
-    setSyncState("dirty");
-    debounceRef.current = window.setTimeout(() => {
-      void persistColors(parsed.data, "custom");
-    }, 600);
+    applyStudioThemeToDom(parsed.data, logoUrl);
   }
 
-  async function applyPreset(
-    id: string,
-    label: string,
-    presetColors: ThemeColors,
-  ) {
-    if (debounceRef.current) window.clearTimeout(debounceRef.current);
-    setApplying(id);
-    setSyncState("saving");
-    setErrors({});
+  function selectPreset(id: string, presetColors: ThemeColors) {
+    if (saving) return;
+    if (rafRef.current !== null) {
+      window.cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+
+    draftColorsRef.current = presetColors;
     setColors(presetColors);
     setActivePreset(id);
-    setStudioTheme(presetColors, id);
+    setErrors({});
+    setSaveError(null);
+    applyStudioThemeToDom(presetColors, logoUrl);
+  }
+
+  async function saveChanges() {
+    if (saving) return;
+    const hadPendingRaf = rafRef.current !== null;
+    if (rafRef.current !== null) {
+      window.cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+
+    const currentDraft = draftColorsRef.current;
+    const effectivePreset = hadPendingRaf
+      ? colorsEqual(currentDraft, savedColorsRef.current)
+        ? savedPresetRef.current
+        : (findMatchingPreset(theme.presets, currentDraft) ?? "custom")
+      : activePreset;
+    const currentDirty =
+      !colorsEqual(currentDraft, savedColorsRef.current) ||
+      effectivePreset !== savedPresetRef.current;
+    if (!currentDirty && !saveError) return;
+
+    const parsed = themeColorsSchema.safeParse(currentDraft);
+    if (!parsed.success) {
+      const nextErrors: Partial<Record<keyof ThemeColors, string>> = {};
+      for (const issue of parsed.error.issues) {
+        nextErrors[issue.path[0] as keyof ThemeColors] = issue.message;
+      }
+      setErrors(nextErrors);
+      const firstInvalidKey = parsed.error.issues[0]?.path[0];
+      if (typeof firstInvalidKey === "string") {
+        document.getElementById(`color-${firstInvalidKey}`)?.focus();
+      }
+      notifyError("Check the highlighted color tokens");
+      return;
+    }
+
+    setErrors({});
+    setSaveError(null);
+    setSaving(true);
+
     try {
-      await apiRequest(`/theme/presets/${id}`, { method: "POST" });
-      setSavedColors(presetColors);
-      setSyncState("synced");
+      const matchingPreset = theme.presets.find(
+        (preset) =>
+          preset.id === effectivePreset &&
+          colorsEqual(preset.colors, parsed.data),
+      );
+
+      const response = matchingPreset
+        ? await apiRequest<{ success: true; data: ThemeSettings }>(
+            `/theme/presets/${matchingPreset.id}`,
+            { method: "POST" },
+          )
+        : await apiRequest<{ success: true; data: ThemeSettings }>("/theme", {
+            method: "PATCH",
+            body: { activePreset: effectivePreset, colors: parsed.data },
+          });
+
+      const synced = response.data;
+      lastSyncedAtRef.current = synced.updatedAt;
+      draftColorsRef.current = synced.colors;
+      savedColorsRef.current = synced.colors;
+      savedPresetRef.current = synced.activePreset;
+      setSavedColors(synced.colors);
+      setSavedPreset(synced.activePreset);
+      setColors(synced.colors);
+      setActivePreset(synced.activePreset);
+      setStudioTheme(synced.colors, synced.activePreset);
+      applyStudioThemeToDom(synced.colors, logoUrl, { immediateAssets: true });
+      onSynced(synced);
       notifySuccess(
-        "Preset applied",
-        `${label} is now active across Studio & Web.`,
+        "Colors synced",
+        matchingPreset
+          ? `${matchingPreset.label} is now synced across Studio & Web.`
+          : "Custom palette is now synced across Studio & Web.",
       );
-      onSaved();
     } catch (reason) {
-      setColors(savedColors);
-      setStudioTheme(savedColors);
-      setSyncState("error");
-      notifyError(
-        "Could not apply preset",
-        reason instanceof Error ? reason.message : undefined,
-      );
+      const message = applyFieldErrors(reason, (field, issue) => {
+        const key = field.split(".").pop() as keyof ThemeColors;
+        setErrors((current) => ({ ...current, [key]: issue.message }));
+      });
+      setSaveError(message ?? "Could not sync colors. Please try again.");
+      notifyError("Could not sync colors", message ?? undefined);
     } finally {
-      setApplying(null);
+      setSaving(false);
     }
   }
 
-  function revertInvalid() {
-    if (debounceRef.current) window.clearTimeout(debounceRef.current);
-    setColors(savedColors);
+  function revertChanges() {
+    if (saving) return;
+    if (rafRef.current !== null) {
+      window.cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+
+    draftColorsRef.current = savedColorsRef.current;
+    setColors(savedColorsRef.current);
+    setActivePreset(savedPresetRef.current);
     setErrors({});
-    setSyncState("synced");
-    setStudioTheme(savedColors);
+    setSaveError(null);
+    applyStudioThemeToDom(savedColorsRef.current, logoUrl);
   }
 
   async function copyColor(label: string, value: string) {
@@ -270,52 +500,82 @@ function ColorsBody({
     }
   }
 
+  const isDirty =
+    !colorsEqual(colors, savedColors) || activePreset !== savedPreset;
+  const hasFieldErrors = Object.values(errors).some(Boolean);
+  const canSave = isDirty || Boolean(saveError);
+  const showRevert = isDirty || hasFieldErrors || Boolean(saveError);
+
   const onAccent = contrastForeground(colors.accent);
-  const hasErrors = Object.values(errors).some(Boolean);
+
+  const stageStatus = saving
+    ? { label: "SAVING…", color: colors.accent, pulse: true }
+    : hasFieldErrors
+      ? { label: "CHECK FIELDS", color: "#F59E0B", pulse: false }
+      : saveError
+        ? { label: "SYNC FAILED", color: "#EF4444", pulse: false }
+        : isDirty
+          ? { label: "UNSAVED", color: colors.muted, pulse: true }
+          : { label: "SYNCED", color: colors.accent, pulse: false };
 
   return (
     <section className="grid min-w-0 gap-5">
       <PageHeader
         title="Colors & Studio Theme"
-        description="1-click presets and fine-grained tokens sync automatically to your Portfolio Website, Admin Studio, and AE Brand Logo."
+        description="Preview presets and fine-grained color tokens live across your Studio, then click Save changes to sync with your Portfolio Website."
         actions={
           <>
-            {hasErrors ? (
+            {showRevert ? (
               <Button
                 type="button"
                 variant="outline"
-                onClick={revertInvalid}
+                size="lg"
+                disabled={saving}
+                onClick={revertChanges}
               >
-                <RotateCcw className="size-3.5" aria-hidden="true" />
+                <RotateCcw className="size-4" aria-hidden="true" />
                 Revert
               </Button>
             ) : null}
-            <SyncStatusBadge state={syncState} />
+
+            <SaveDirtyButton
+              dirty={canSave}
+              saving={saving}
+              label={saveError ? "Retry save" : "Save changes"}
+              savedLabel="Synced"
+              onClick={() => void saveChanges()}
+            />
           </>
         }
       />
 
+      {saveError ? (
+        <ErrorBanner
+          message={saveError}
+          onRetry={() => void saveChanges()}
+        />
+      ) : null}
+
       <Card
-        title="1-Click Theme Presets"
-        description="Select a curated studio palette to apply immediately."
+        title="Theme Presets"
+        description="Select a curated studio palette to preview live, then click Save changes to sync."
         icon={<Palette className="size-4" aria-hidden="true" />}
       >
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {theme.presets.map((preset) => {
-            const active = activePreset === preset.id;
-            const busy = applying === preset.id;
+            const selected = activePreset === preset.id;
+            const isSavedPreset =
+              savedPreset === preset.id && !isDirty;
             const swatchText = contrastForeground(preset.swatch);
             return (
               <button
                 key={preset.id}
                 type="button"
-                disabled={applying !== null}
-                onClick={() =>
-                  void applyPreset(preset.id, preset.label, preset.colors)
-                }
-                aria-pressed={active}
-                className={`group relative flex cursor-pointer flex-col justify-between gap-3 rounded-xl border p-3.5 text-left transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-60 ${
-                  active
+                disabled={saving}
+                onClick={() => selectPreset(preset.id, preset.colors)}
+                aria-pressed={selected}
+                className={`group relative flex cursor-pointer flex-col justify-between gap-3 rounded-xl border p-3.5 text-left transition-[border-color,background-color,box-shadow] duration-200 disabled:cursor-not-allowed disabled:opacity-60 ${
+                  selected
                     ? "border-primary bg-[color-mix(in_srgb,var(--primary)_10%,var(--card))] shadow-[0_10px_28px_color-mix(in_srgb,var(--primary)_18%,transparent)]"
                     : "border-border bg-background/60 hover:border-primary/70"
                 }`}
@@ -326,12 +586,7 @@ function ColorsBody({
                       className="grid size-9 shrink-0 place-items-center rounded-lg border border-black/15 shadow-xs"
                       style={{ background: preset.swatch, color: swatchText }}
                     >
-                      {busy ? (
-                        <Loader2
-                          className="size-4 animate-spin"
-                          aria-hidden="true"
-                        />
-                      ) : active ? (
+                      {selected ? (
                         <Check className="size-4" aria-hidden="true" />
                       ) : null}
                     </span>
@@ -367,10 +622,14 @@ function ColorsBody({
                   </span>
                   <span
                     className={`font-mono text-[10px] font-semibold uppercase tracking-wider ${
-                      active ? "text-primary" : "text-muted-foreground"
+                      selected ? "text-primary" : "text-muted-foreground"
                     }`}
                   >
-                    {active ? "Active" : preset.swatch}
+                    {isSavedPreset
+                      ? "Active"
+                      : selected
+                        ? "Preview"
+                        : preset.swatch}
                   </span>
                 </div>
               </button>
@@ -382,10 +641,16 @@ function ColorsBody({
       <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)]">
         <Card
           title="Fine-Grained Color Tokens"
-          description="Adjust any token below — changes auto-save and update your Studio UI live."
+          description="Adjust any token below to preview live across your Studio UI, then click Save changes to sync."
           icon={<Sparkles className="size-4" aria-hidden="true" />}
         >
-          <div className="grid gap-4 sm:grid-cols-2">
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              void saveChanges();
+            }}
+            className="grid gap-4 sm:grid-cols-2"
+          >
             {COLOR_FIELDS.map((field) => {
               const id = `color-${field.key}`;
               const value = colors[field.key];
@@ -415,27 +680,21 @@ function ColorsBody({
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <label className="relative inline-flex size-9 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-lg border border-border shadow-xs">
-                      <span
-                        className="size-full"
-                        style={{ background: value }}
-                        aria-hidden="true"
-                      />
-                      <input
-                        type="color"
-                        aria-label={`${field.label} color picker`}
-                        value={pickerHex}
-                        onChange={(event) =>
-                          update(field.key, event.target.value.toUpperCase())
-                        }
-                        className="absolute inset-0 size-full cursor-pointer opacity-0"
-                      />
-                    </label>
+                    <ColorPickerSwatch
+                      fieldKey={field.key}
+                      label={field.label}
+                      displayColor={value}
+                      pickerHex={pickerHex}
+                      onPick={handlePickerChange}
+                    />
                     <Input
                       id={id}
                       value={value}
+                      disabled={saving}
                       aria-invalid={Boolean(errors[field.key])}
-                      onChange={(event) => update(field.key, event.target.value)}
+                      onChange={(event) =>
+                        handleTextChange(field.key, event.target.value)
+                      }
                       className="h-9 font-mono text-xs"
                     />
                   </div>
@@ -443,11 +702,14 @@ function ColorsBody({
                 </div>
               );
             })}
-          </div>
+            <button type="submit" className="sr-only" tabIndex={-1}>
+              Save color changes
+            </button>
+          </form>
         </Card>
 
         <Card
-          title="Live Synced Mini-Stage"
+          title="Live Mini-Stage"
           description="Real-time preview of your portfolio & brand emblem."
           icon={<Eye className="size-4" aria-hidden="true" />}
         >
@@ -479,14 +741,22 @@ function ColorsBody({
                 </div>
               </div>
               <span
-                className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold"
+                role="status"
+                aria-live="polite"
+                className="inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold"
                 style={{
                   borderColor: colors.border,
-                  color: colors.accent,
+                  color: stageStatus.color,
                   background: colors.surface,
                 }}
               >
-                ● SYNCED
+                <span
+                  className={stageStatus.pulse ? "animate-pulse" : undefined}
+                  aria-hidden="true"
+                >
+                  ●
+                </span>
+                {stageStatus.label}
               </span>
             </div>
 

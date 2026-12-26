@@ -2,7 +2,7 @@ import { AlertCircle, Check, Loader2, Save } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 
-export type SyncState = "synced" | "saving" | "dirty" | "error";
+export type SyncState = "synced" | "saving" | "dirty" | "invalid" | "error";
 
 export function SyncStatusBadge({ state }: { state: SyncState }) {
   if (state === "saving") {
@@ -13,14 +13,15 @@ export function SyncStatusBadge({ state }: { state: SyncState }) {
         className="inline-flex h-9 items-center gap-2 rounded-lg border border-primary/35 bg-primary/10 px-3 text-xs font-semibold text-primary"
       >
         <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-        Saving…
+        Syncing…
       </span>
     );
   }
-  if (state === "error") {
+  if (state === "invalid") {
     return (
       <span
         role="status"
+        aria-live="polite"
         className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-destructive/40 bg-destructive/10 px-3 text-xs font-semibold text-destructive"
       >
         <AlertCircle className="size-3.5" aria-hidden="true" />
@@ -28,16 +29,36 @@ export function SyncStatusBadge({ state }: { state: SyncState }) {
       </span>
     );
   }
+  if (state === "error") {
+    return (
+      <span
+        role="status"
+        aria-live="polite"
+        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-destructive/40 bg-destructive/10 px-3 text-xs font-semibold text-destructive"
+      >
+        <AlertCircle className="size-3.5" aria-hidden="true" />
+        Sync failed
+      </span>
+    );
+  }
   if (state === "dirty") {
     return (
-      <span className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-medium text-muted-foreground">
+      <span
+        role="status"
+        aria-live="polite"
+        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-primary/30 bg-card px-3 text-xs font-medium text-foreground"
+      >
         <span className="size-2 rounded-full bg-primary animate-pulse" aria-hidden="true" />
-        Unsaved edits
+        Auto-syncing…
       </span>
     );
   }
   return (
-    <span className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-3 text-xs font-medium text-muted-foreground">
+    <span
+      role="status"
+      aria-live="polite"
+      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-primary/25 bg-primary/5 px-3 text-xs font-semibold text-foreground"
+    >
       <Check className="size-3.5 text-primary" aria-hidden="true" />
       Synced
     </span>
