@@ -81,8 +81,15 @@ export async function sendPush(
     const batch = tokens.slice(start, start + MAX_TOKENS_PER_REQUEST);
     const result = await client.sendEachForMulticast({
       tokens: batch,
-      notification: { title: input.title, body: input.body },
-      data: input.data,
+      data: {
+        ...input.data,
+        title: input.title,
+        body: input.body,
+      },
+      webpush: {
+        headers: { Urgency: "high" },
+        fcmOptions: { link: input.data.href || "/inbox" },
+      },
     });
 
     result.responses.forEach((response, index) => {

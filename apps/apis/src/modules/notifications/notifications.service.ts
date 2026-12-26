@@ -24,6 +24,25 @@ import type {
 } from "./notifications.types.js";
 
 const BODY_PREVIEW_LENGTH = 140;
+const NOTIFICATION_ICON = "/notification-icon.png";
+
+function previewText(value: string): string {
+  const text = value.trim();
+  if (text.length <= BODY_PREVIEW_LENGTH) return text;
+  return `${text.slice(0, BODY_PREVIEW_LENGTH - 3)}...`;
+}
+
+function buildMessageAlert(message: MessageDocument): { title: string; body: string } {
+  const name = message.name.trim() || "Visitor";
+  const subject = message.subject.trim();
+  const detail = message.message.trim();
+  const body = subject ? (detail ? `${subject} — ${detail}` : subject) : detail;
+
+  return {
+    title: `New message from ${name}`,
+    body: previewText(body || "A visitor sent a new contact message."),
+  };
+}
 
 function toNotificationData(doc: NotificationDocument): NotificationData {
   return {
@@ -93,6 +112,8 @@ async function deliverToDevices(
           type: notification.type,
           notificationId: notification.id,
           messageId: notification.messageId ?? "",
+          icon: NOTIFICATION_ICON,
+          href: "/inbox",
         },
       },
     );
@@ -108,17 +129,14 @@ async function notifyAdmin(
   admin: AdminDocument,
   message: MessageDocument,
 ): Promise<void> {
-  const text = `${message.name}: ${message.subject || message.message}`;
+  const alert = buildMessageAlert(message);
 
   // the record is stored first so it survives any delivery failure
   const doc = await NotificationModel.create({
     adminId: admin._id,
     type: "message",
-    title: "New contact message",
-    body:
-      text.length > BODY_PREVIEW_LENGTH
-        ? `${text.slice(0, BODY_PREVIEW_LENGTH - 3)}...`
-        : text,
+    title: alert.title,
+    body: alert.body,
     messageId: message._id,
   });
   const notification = toNotificationData(doc);
