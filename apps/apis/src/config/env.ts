@@ -69,9 +69,9 @@ const envSchema = Joi.object<RawEnv>({
   ADMIN_SEED_EMAIL: Joi.string().email().required(),
   ADMIN_SEED_PASSWORD: Joi.string().min(8).required(),
 
-  CLOUDINARY_CLOUD_NAME: Joi.string().allow("").optional(),
-  CLOUDINARY_API_KEY: Joi.string().allow("").optional(),
-  CLOUDINARY_API_SECRET: Joi.string().allow("").optional(),
+  CLOUDINARY_CLOUD_NAME: Joi.string().trim().allow("").optional(),
+  CLOUDINARY_API_KEY: Joi.string().trim().allow("").optional(),
+  CLOUDINARY_API_SECRET: Joi.string().trim().allow("").optional(),
   UPLOAD_MAX_FILE_SIZE_MB: Joi.number().positive().default(10),
   SMTP_HOST: Joi.string().allow("").optional(),
   SMTP_PORT: Joi.number().port().default(587),
