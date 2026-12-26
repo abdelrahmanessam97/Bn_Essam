@@ -1,5 +1,5 @@
-import { PlaceholderPage } from "@/screens/placeholderPage";
+import { ScrollPage } from "@/screens/scrollPage";
 
 export default function Page() {
-  return <PlaceholderPage title="Scroll, Cursor & Click" />;
+  return <ScrollPage />;
 }
