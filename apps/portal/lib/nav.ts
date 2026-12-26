@@ -40,6 +40,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/colors", label: "Colors", group: "Design", icon: "palette" },
   { href: "/motion", label: "Animations & Layout", group: "Design", icon: "zap" },
   { href: "/scroll", label: "Scroll, Cursor & Click", group: "Design", icon: "cpu" },
+  { href: "/media", label: "Media & Résumé", group: "Design", icon: "image" },
   { href: "/definitions", label: "Definitions Registry", group: "System", icon: "database" },
   { href: "/languages", label: "Languages", group: "System", icon: "globe" },
 ];
