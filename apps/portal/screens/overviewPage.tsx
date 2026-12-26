@@ -211,10 +211,15 @@ export function OverviewPage() {
     let active = true;
     const cached = readCachedCounts();
     if (cached) {
-      setCounts(cached);
-      setLoading(false);
-      setError(null);
-      return;
+      queueMicrotask(() => {
+        if (!active) return;
+        setCounts(cached);
+        setLoading(false);
+        setError(null);
+      });
+      return () => {
+        active = false;
+      };
     }
     fetchCounts()
       .then((nextCounts) => {

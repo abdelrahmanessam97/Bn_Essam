@@ -105,9 +105,14 @@ export function ProfilePage() {
     };
     const cached = peekApiCache<{ success: true; data: AdminPublic }>("/profile");
     if (cached) {
-      applyProfile(cached);
-      setLoadingProfile(false);
-      return;
+      queueMicrotask(() => {
+        if (!active) return;
+        applyProfile(cached);
+        setLoadingProfile(false);
+      });
+      return () => {
+        active = false;
+      };
     }
     apiRequest<{ success: true; data: AdminPublic }>("/profile")
       .then((result) => {

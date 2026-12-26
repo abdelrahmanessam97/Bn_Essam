@@ -31,19 +31,27 @@ export function useRemote<T>(path: string | null) {
 
   useEffect(() => {
     if (!hydrated || !accessToken || !path) return;
+    let active = true;
     if (tick === 0) {
       const hit = peekApiCache<T>(path);
       if (hit !== undefined) {
-        setState({ data: hit, error: null, loading: false });
-        return;
+        queueMicrotask(() => {
+          if (active) setState({ data: hit, error: null, loading: false });
+        });
+        return () => {
+          active = false;
+        };
       }
     }
 
-    let active = true;
     if (tick === 0) {
-      setState((current) =>
-        current.data ? current : { data: null, error: null, loading: true },
-      );
+      queueMicrotask(() => {
+        if (active) {
+          setState((current) =>
+            current.data ? current : { data: null, error: null, loading: true },
+          );
+        }
+      });
     }
 
     apiRequest<T>(path, tick > 0 ? { cache: "reload" } : {})
