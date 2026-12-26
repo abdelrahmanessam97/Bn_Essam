@@ -8,6 +8,7 @@ import * as UV from "./messages.validation.js";
 const messagesRouter = Router();
 
 messagesRouter.get("/", authentication, US.listMessages);
+messagesRouter.delete("/", authentication, US.deleteAllMessages);
 messagesRouter.get("/:id", authentication, US.getMessage);
 
 messagesRouter.patch(
@@ -21,3 +22,4 @@ messagesRouter.delete("/:id", authentication, US.deleteMessage);
 
 export default messagesRouter;
 export { messagesRouter };
+

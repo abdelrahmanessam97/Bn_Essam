@@ -174,3 +174,23 @@ export const deleteMessage = asyncHandler(
     return res.status(200).json({ success: true, message: "Message deleted" });
   },
 );
+
+//------------------------------------------ deleteAllMessages ------------------------------------------------
+export const deleteAllMessages = asyncHandler(
+  async (_req: Request, res: Response) => {
+    // delete every inbox message
+    const result = await MessageModel.deleteMany({});
+
+    // keep the notifications, without a link to the deleted messages
+    await NotificationModel.updateMany(
+      { messageId: { $ne: null } },
+      { messageId: null },
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: "All messages deleted",
+      data: { deletedCount: result.deletedCount },
+    });
+  },
+);
