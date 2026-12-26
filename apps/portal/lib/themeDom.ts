@@ -96,6 +96,10 @@ function syncThemeBrowserAssets(
   if (iconLink.href !== href) {
     iconLink.href = href;
   }
+
+  void import("@/lib/notificationIcon").then((mod) => {
+    void mod.syncNotificationIcon(colors, logoUrl);
+  });
 }
 
 export function applyStudioThemeToDom(
