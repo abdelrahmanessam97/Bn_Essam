@@ -980,6 +980,23 @@ paths:
         "401":
           $ref: "#/components/responses/UnauthorizedError"
 
+    delete:
+      tags: [Messages]
+      summary: Delete every contact message
+      description: Notifications about those messages are kept, and their `messageId` becomes null.
+      operationId: deleteAllMessages
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: All messages deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteAllMessagesResponse"
+        "401":
+          $ref: "#/components/responses/UnauthorizedError"
+
   /api/messages/{id}:
     get:
       tags: [Messages]
@@ -1462,6 +1479,23 @@ components:
           enum: [true]
         message:
           type: string
+    DeleteAllMessagesResponse:
+      type: object
+      required: [success, message, data]
+      properties:
+        success:
+          type: boolean
+          enum: [true]
+        message:
+          type: string
+          example: All messages deleted
+        data:
+          type: object
+          required: [deletedCount]
+          properties:
+            deletedCount:
+              type: integer
+              example: 12
     SubmitMessageRequest:
       type: object
       required: [name, email, message]

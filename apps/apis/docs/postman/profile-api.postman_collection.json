@@ -1509,6 +1509,34 @@
               "response": []
             },
             {
+              "name": "DELETE All Messages",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "DELETE",
+                "url": {
+                  "raw": "{{baseUrl}}/api/admin/messages",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "admin",
+                    "messages"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
               "name": "DELETE Message",
               "request": {
                 "auth": {
@@ -3614,6 +3642,34 @@
                     "messages",
                     "{{messageId}}",
                     "read"
+                  ]
+                }
+              },
+              "response": []
+            },
+            {
+              "name": "DELETE All Messages",
+              "request": {
+                "auth": {
+                  "type": "bearer",
+                  "bearer": [
+                    {
+                      "key": "token",
+                      "value": "{{accessToken}}",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "method": "DELETE",
+                "url": {
+                  "raw": "{{baseUrl}}/api/mobile/messages",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "mobile",
+                    "messages"
                   ]
                 }
               },
