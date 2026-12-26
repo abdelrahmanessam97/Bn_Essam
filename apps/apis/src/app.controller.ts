@@ -10,6 +10,7 @@ import morgan from "morgan";
 import { env } from "./config/env.js";
 import connectionDb from "./db/connectionDb.js";
 import { seedAdmin } from "./db/seedAdmin.js";
+import { seedInitialData } from "./db/seedData.js";
 import { swaggerRouter } from "./docs/swagger.js";
 import { corsMiddleware } from "./middleware/cors.js";
 import { localeMiddleware } from "./middleware/locale.js";
@@ -33,6 +34,7 @@ const bootstrap = async (
 
   await connectionDb();
   await seedAdmin();
+  await seedInitialData();
   await mergeBuiltInTranslations();
   app.use(expressModule.json({ limit: "2mb" }));
   app.use(cookieParser());

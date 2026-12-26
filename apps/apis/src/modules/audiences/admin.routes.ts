@@ -7,6 +7,7 @@ import contentRouter from "../content/content.controller.js";
 import themeRouter from "../theme/theme.controller.js";
 import definitionsRouter from "../definitions/definitions.controller.js";
 import languagesRouter from "../languages/languages.controller.js";
+import projectsRouter from "../projects/projects.controller.js";
 
 export function createAdminRouter(): Router {
   const router = Router();
@@ -19,6 +20,7 @@ export function createAdminRouter(): Router {
   router.use("/theme", themeRouter);
   router.use("/definitions", definitionsRouter);
   router.use("/languages", languagesRouter);
+  router.use("/projects", projectsRouter);
 
   return router;
 }

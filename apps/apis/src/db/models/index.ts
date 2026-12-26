@@ -42,6 +42,14 @@ export {
 } from "./language.model.js";
 
 export {
+  ProjectModel,
+  type IProject,
+  type LocalizedText,
+  type ProjectDocument,
+  type ProjectPhoto,
+} from "./project.model.js";
+
+export {
   PasswordResetOtpModel,
   type IPasswordResetOtp,
   type PasswordResetOtpDocument,
