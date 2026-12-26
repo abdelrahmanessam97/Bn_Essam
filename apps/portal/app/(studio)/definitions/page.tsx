@@ -1,5 +1,5 @@
-import { PlaceholderPage } from "@/screens/placeholderPage";
+import { DefinitionsPage } from "@/screens/definitionsPage";
 
 export default function Page() {
-  return <PlaceholderPage title="Definitions Registry" />;
+  return <DefinitionsPage />;
 }
