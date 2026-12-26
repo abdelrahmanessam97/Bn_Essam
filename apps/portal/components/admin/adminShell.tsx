@@ -469,8 +469,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
             ))}
           </aside>
 
-          <main className="min-w-0 overflow-x-hidden px-4 py-5 sm:px-6 sm:py-6 lg:col-span-9 lg:h-full lg:overflow-y-auto lg:overscroll-contain lg:px-8 lg:py-7 xl:col-span-10">
-            <div className="grid min-h-full w-full min-w-0 grid-cols-1">
+          <main className="min-w-0 overflow-x-hidden px-4 pt-5 pb-0 sm:px-6 sm:pt-6 sm:pb-0 lg:col-span-9 lg:h-full lg:overflow-y-auto lg:overscroll-contain lg:px-8 lg:pt-7 lg:pb-0 xl:col-span-10">
+            <div className="flex min-h-full w-full min-w-0 flex-col">
               <nav
                 aria-label="Breadcrumb"
                 className="mb-5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"
@@ -503,7 +503,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
                 </span>
               </nav>
 
-              <div className="flex-1" key={studioEpoch}>
+              <div className="flex-1 pb-6" key={studioEpoch}>
                 {children}
               </div>
               <AdminFooter />
