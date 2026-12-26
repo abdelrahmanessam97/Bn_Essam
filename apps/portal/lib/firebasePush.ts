@@ -3,8 +3,10 @@
 import { getApps, initializeApp } from "firebase/app";
 import { getMessaging, getToken, isSupported, onMessage } from "firebase/messaging";
 import { apiRequest } from "@/lib/api";
+import { syncNotificationIcon } from "@/lib/notificationIcon";
 import { dispatchNotificationEvent } from "@/lib/realtime";
 import { notifySuccess } from "@/lib/toast";
+import { useThemeStore } from "@/store/themeStore";
 
 function getFirebaseConfig() {
   const apiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY;
@@ -55,9 +57,12 @@ export async function registerAdminPush(accessToken: string): Promise<void> {
     const swRegistration =
       "serviceWorker" in navigator
         ? await navigator.serviceWorker
-            .register("/firebase-messaging-sw.js")
+            .register("/firebase-messaging-sw.js", { updateViaCache: "none" })
             .catch(() => undefined)
         : undefined;
+
+    const theme = useThemeStore.getState();
+    await syncNotificationIcon(theme.colors, theme.logoUrl);
 
     const fcmToken = await getToken(messaging, {
       vapidKey: vapidKey || undefined,
@@ -65,16 +70,21 @@ export async function registerAdminPush(accessToken: string): Promise<void> {
     });
 
     if (fcmToken) {
-      await apiRequest("/notifications/register-token", {
+      await apiRequest("/notifications/devices", {
         method: "POST",
-        body: { token: fcmToken, platform: "web" },
+        headers: { "X-Device-Token": fcmToken },
+        body: { platform: "web" },
       });
       registeredForToken = accessToken;
     }
 
     onMessage(messaging, (payload) => {
-      const title = payload.notification?.title ?? "New notification";
-      const body = payload.notification?.body;
+      const title =
+        payload.notification?.title ?? payload.data?.title ?? "New inbox message";
+      const body =
+        payload.notification?.body ??
+        payload.data?.body ??
+        "A visitor sent a new contact message.";
       notifySuccess(title, body);
       dispatchNotificationEvent({ title, body });
     });
