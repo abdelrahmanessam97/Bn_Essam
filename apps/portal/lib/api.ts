@@ -81,6 +81,10 @@ export function clearApiCache(): void {
   getInflight.clear();
 }
 
+export function invalidateApiCache(path: string): void {
+  invalidateAfterWrite(path);
+}
+
 function invalidateAfterWrite(path: string): void {
   cacheEpoch += 1;
   const root = CACHE_ROOTS.find((item) => pathMatchesRoot(path, item));

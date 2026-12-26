@@ -35,7 +35,7 @@ import { BrandLogo } from "@/components/shared/brandLogo";
 import { RemoteImage } from "@/components/shared/RemoteImage";
 import { FullPageLoader } from "@/components/shared/spinner";
 import { Input } from "@/components/ui/input";
-import { apiRequest, clearApiCache, peekApiCache } from "@/lib/api";
+import { apiRequest, clearApiCache, invalidateApiCache, peekApiCache } from "@/lib/api";
 import { portfolioUrl } from "@/lib/config";
 import { registerAdminPush } from "@/lib/firebasePush";
 import {
@@ -110,8 +110,10 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!hydrated || !accessToken) return;
-    const disconnect = connectAdminSocket(accessToken, () => {
-      setUnread((count) => count + 1);
+    const disconnect = connectAdminSocket(accessToken, (unreadCount) => {
+      invalidateApiCache("/notifications");
+      invalidateApiCache("/messages");
+      setUnread((count) => unreadCount ?? count + 1);
     });
     void registerAdminPush(accessToken);
     return () => {
