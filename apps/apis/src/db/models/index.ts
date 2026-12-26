@@ -57,6 +57,12 @@ export {
 } from "./media.model.js";
 
 export {
+  MessageModel,
+  type IMessage,
+  type MessageDocument,
+} from "./message.model.js";
+
+export {
   PasswordResetOtpModel,
   type IPasswordResetOtp,
   type PasswordResetOtpDocument,
