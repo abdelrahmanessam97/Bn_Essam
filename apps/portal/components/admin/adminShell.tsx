@@ -37,6 +37,7 @@ import { FullPageLoader } from "@/components/shared/spinner";
 import { Input } from "@/components/ui/input";
 import { apiRequest, clearApiCache, peekApiCache } from "@/lib/api";
 import { portfolioUrl } from "@/lib/config";
+import { registerAdminPush } from "@/lib/firebasePush";
 import {
   ALL_STUDIO_ITEMS,
   NAV_GROUPS,
@@ -112,6 +113,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     const disconnect = connectAdminSocket(accessToken, () => {
       setUnread((count) => count + 1);
     });
+    void registerAdminPush(accessToken);
     return () => {
       disconnect();
     };
