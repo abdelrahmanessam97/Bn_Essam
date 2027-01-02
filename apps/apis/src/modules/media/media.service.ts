@@ -15,6 +15,7 @@ import {
   getPageParams,
   type PageParams,
 } from "../../utils/index.js";
+import { emitContentUpdated } from "../../sockets/index.js";
 import type {
   MediaData,
   MediaListResponse,
@@ -145,6 +146,10 @@ export const uploadMedia = asyncHandler(
       isActiveResume: kind === "resume",
     });
 
+    emitContentUpdated({
+      resource: "media",
+      updatedAt: new Date().toISOString(),
+    });
     return res.status(201).json({ success: true, data: toMediaData(doc) });
   },
 );
@@ -168,6 +173,10 @@ export const deleteMedia = asyncHandler(
     }
 
     await doc.deleteOne();
+    emitContentUpdated({
+      resource: "media",
+      updatedAt: new Date().toISOString(),
+    });
     return res.status(200).json({
       success: true,
       message: `Media "${doc.originalName}" deleted`,

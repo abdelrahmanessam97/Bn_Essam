@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from "express";
 import mongoose from "mongoose";
 import { ProjectModel, type ProjectDocument } from "../../db/models/index.js";
+import { emitContentUpdated } from "../../sockets/index.js";
 import {
   AppError,
   asyncHandler,
@@ -149,6 +150,10 @@ export const createProject = asyncHandler(
       photos: input.photos ?? [],
     });
 
+    emitContentUpdated({
+      resource: "projects",
+      updatedAt: new Date().toISOString(),
+    });
     return res.status(201).json({ success: true, data: toProjectData(doc) });
   },
 );
@@ -203,6 +208,10 @@ export const updateProject = asyncHandler(
     if (input.photos !== undefined) doc.photos = input.photos;
 
     await doc.save();
+    emitContentUpdated({
+      resource: "projects",
+      updatedAt: new Date().toISOString(),
+    });
     return res.status(200).json({ success: true, data: toProjectData(doc) });
   },
 );
@@ -235,6 +244,10 @@ export const reorderProjects = asyncHandler(
       createdAt: 1,
       _id: 1,
     });
+    emitContentUpdated({
+      resource: "projects",
+      updatedAt: new Date().toISOString(),
+    });
     return res
       .status(200)
       .json({ success: true, data: reordered.map(toProjectData) });
@@ -252,6 +265,10 @@ export const deleteProject = asyncHandler(
       return next(new AppError("errors.project.notFound", 404));
     }
 
+    emitContentUpdated({
+      resource: "projects",
+      updatedAt: new Date().toISOString(),
+    });
     return res.status(200).json({
       success: true,
       message: `Project "${deleted.slug}" deleted`,

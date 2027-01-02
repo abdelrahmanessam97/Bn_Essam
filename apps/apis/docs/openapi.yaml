@@ -62,7 +62,7 @@ x-realtime:
     | Event | Sent when | Payload |
     | --- | --- | --- |
     | `notification:new` | A contact message arrives and in-app notifications are on | `{ notification: Notification, unreadCount: number }` |
-    | `content:updated` | Website content or theme settings are saved | `{ resource: "content" \| "theme", updatedAt: string }` |
+    | `content:updated` | Website content, theme, projects, languages, or media are saved | `{ resource: "content" \| "theme" \| "projects" \| "languages" \| "media", updatedAt: string }` |
 
     `notification` has the same fields as an item from `GET /notifications`.
   web: |
@@ -76,9 +76,9 @@ x-realtime:
 
     | Event | Sent when | Payload |
     | --- | --- | --- |
-    | `content:updated` | Website content or theme settings are saved | `{ resource: "content" \| "theme", updatedAt: string }` |
+    | `content:updated` | Website content, theme, projects, languages, or media are saved | `{ resource: "content" \| "theme" \| "projects" \| "languages" \| "media", updatedAt: string }` |
 
-    The event contains no content. Request `/api/web/content` or `/api/web/theme` again after receiving it.
+    The event contains no content. Request the matching `/api/web/*` resource again after receiving it.
 paths:
   /api/health:
     get:
