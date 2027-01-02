@@ -10,7 +10,7 @@ const ADMIN_NAMESPACE = "/admin";
 const MAX_TIMER_MS = 2_147_483_647;
 
 export interface ContentUpdatedEvent {
-  resource: "content" | "theme";
+  resource: "content" | "theme" | "projects" | "languages" | "media";
   updatedAt: string;
 }
 
