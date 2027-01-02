@@ -59,6 +59,22 @@ function getLogoutRefreshToken(req: Request): string | undefined {
   return typeof cookieToken === "string" ? cookieToken : undefined;
 }
 
+const REFRESH_COOKIE = "refreshToken";
+
+function refreshCookieOptions() {
+  return {
+    httpOnly: true,
+    sameSite: "lax" as const,
+    secure: env.NODE_ENV === "production",
+    path: "/",
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+  };
+}
+
+function setRefreshCookie(res: Response, token: string) {
+  res.cookie(REFRESH_COOKIE, token, refreshCookieOptions());
+}
+
 function createAccessToken(admin: {
   id: string;
   email: string;
@@ -94,12 +110,15 @@ export const loginAdmin = asyncHandler(
       return next(new AppError("errors.auth.invalidCredentials", 401));
     }
 
+    const refreshToken = signRefreshToken(admin.id, admin.tokenVersion ?? 0);
+    setRefreshCookie(res, refreshToken);
+
     return res.status(200).json({
       success: true,
       data: {
         admin: toAdminPublic(admin),
         accessToken: createAccessToken(admin),
-        refreshToken: signRefreshToken(admin.id, admin.tokenVersion ?? 0),
+        refreshToken,
       },
     });
   },
@@ -119,7 +138,12 @@ function readRefreshToken(refreshToken: string): JwtRefreshPayload {
 //------------------------------------------ refresh ------------------------------------------------
 export const refreshSession = asyncHandler(
   async (req: Request, res: Response, next: NextFunction) => {
-    const payload = readRefreshToken(readHeader(req, "x-refresh-token") ?? "");
+    const payload = readRefreshToken(
+      readHeader(req, "x-refresh-token") ??
+        (typeof req.cookies?.refreshToken === "string"
+          ? req.cookies.refreshToken
+          : ""),
+    );
 
     // get admin
     const admin = await AdminModel.findById(payload.sub);
@@ -132,11 +156,14 @@ export const refreshSession = asyncHandler(
       return next(new AppError("errors.auth.refreshRevoked", 401));
     }
 
+    const refreshToken = signRefreshToken(admin.id, admin.tokenVersion ?? 0);
+    setRefreshCookie(res, refreshToken);
+
     return res.status(200).json({
       success: true,
       data: {
         accessToken: createAccessToken(admin),
-        refreshToken: signRefreshToken(admin.id, admin.tokenVersion ?? 0),
+        refreshToken,
       },
     });
   },
@@ -208,7 +235,12 @@ export const logoutAdmin = asyncHandler(
       return next(new AppError("errors.auth.required", 401));
     }
 
-    res.clearCookie("refreshToken");
+    res.clearCookie(REFRESH_COOKIE, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: env.NODE_ENV === "production",
+      path: "/",
+    });
     return res.status(200).json({
       success: true,
       message: "Logged out successfully",
