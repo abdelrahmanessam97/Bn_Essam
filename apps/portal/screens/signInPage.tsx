@@ -21,6 +21,7 @@ import { Label } from "@/components/ui/label";
 import { apiRequest, applyFieldErrors } from "@/lib/useApi";
 import { loginSchema, type LoginValues } from "@/lib/schemas";
 import { notifyError, notifySuccess } from "@/lib/toast";
+import { persistPortalSession } from "@/lib/sessionCookie";
 import { useAuthStore } from "@/store/authStore";
 import type { AdminPublic } from "@/types/api";
 
@@ -47,6 +48,7 @@ export function SignInPage() {
         data: { admin: AdminPublic; accessToken: string; refreshToken: string };
       }>("/auth/login", { method: "POST", body: values, auth: false });
       setSession(result.data);
+      persistPortalSession(true);
       notifySuccess("Welcome back", `Signed in as ${result.data.admin.name}.`);
     } catch (error) {
       const message = applyFieldErrors(error, (field, issue) =>

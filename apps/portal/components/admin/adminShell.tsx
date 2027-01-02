@@ -44,7 +44,8 @@ import {
   navItemFor,
   type NavItem,
 } from "@/lib/nav";
-import { connectAdminSocket } from "@/lib/realtime";
+import { persistPortalSession } from "@/lib/sessionCookie";
+import { connectAdminSocket, disconnectAdminSocket } from "@/lib/realtime";
 import { notifySuccess } from "@/lib/toast";
 import { useAuthStore } from "@/store/authStore";
 import { useThemeStore } from "@/store/themeStore";
@@ -111,7 +112,13 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   }, [hydrated, accessToken, router]);
 
   useEffect(() => {
-    if (!hydrated || !accessToken) return;
+    if (!hydrated) return;
+    if (!accessToken) {
+      disconnectAdminSocket();
+      persistPortalSession(false);
+      return;
+    }
+    persistPortalSession(true);
     const disconnect = connectAdminSocket(accessToken, (unreadCount) => {
       invalidateApiCache("/notifications");
       invalidateApiCache("/messages");
@@ -289,6 +296,8 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     } catch {
       // Local session is cleared even if the API call fails.
     } finally {
+      disconnectAdminSocket();
+      persistPortalSession(false);
       clearApiCache();
       clearSession();
       setProfileOpen(false);
