@@ -73,29 +73,94 @@ export function buildBrandLogoSvg(colors: ThemeColors): string {
 }
 
 let lastAppliedKey = "";
-let assetSyncTimer: ReturnType<typeof setTimeout> | null = null;
+let lastIconHref = "";
+let lastIconType = "image/png";
+let iconObserver: MutationObserver | null = null;
+
+function iconLinks() {
+  return [
+    ...document.querySelectorAll<HTMLLinkElement>(
+      'link[rel="icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"]',
+    ),
+  ];
+}
+
+function paintIconLink(link: HTMLLinkElement, href: string, type: string) {
+  link.type = type;
+  link.href = href;
+  link.setAttribute("data-dynamic-theme", "true");
+}
+
+function ensureIconRel(rel: string) {
+  if (document.querySelector(`link[rel="${rel}"]`)) return;
+  const link = document.createElement("link");
+  link.rel = rel;
+  document.head.appendChild(link);
+}
+
+function ensurePngIcon32() {
+  if (document.querySelector('link[rel="icon"][sizes="32x32"]')) return;
+  const link = document.createElement("link");
+  link.rel = "icon";
+  link.sizes = "32x32";
+  document.head.appendChild(link);
+}
+
+function watchIconLinks() {
+  if (iconObserver || typeof MutationObserver === "undefined" || !document.head) {
+    return;
+  }
+  iconObserver = new MutationObserver(() => {
+    if (!lastIconHref) return;
+    const stale = iconLinks().some((el) => {
+      if (el.getAttribute("data-dynamic-theme") !== "true") return true;
+      const href = el.getAttribute("href") || "";
+      const rel = el.getAttribute("rel") || "";
+      if (rel.includes("apple-touch-icon")) return href !== lastIconHref;
+      if (el.getAttribute("sizes") === "32x32") return !href.startsWith("/icons/32");
+      if (el.getAttribute("sizes") === "192x192") return !href.startsWith("/icon");
+      return !href.startsWith("/favicon.ico");
+    });
+    if (stale) applyIconLinks(lastIconHref, lastIconType);
+  });
+  iconObserver.observe(document.head, { childList: true, subtree: true });
+}
+
+function applyIconLinks(href: string, type: string) {
+  lastIconHref = href;
+  lastIconType = type;
+  ensureIconRel("icon");
+  ensureIconRel("shortcut icon");
+  ensureIconRel("apple-touch-icon");
+  ensurePngIcon32();
+  const stamp = Date.now();
+  const icoHref = `/favicon.ico?v=${stamp}`;
+  const png32 = `/icons/32?v=${stamp}`;
+  iconLinks().forEach((link) => {
+    const rel = link.getAttribute("rel") || "";
+    if (rel.includes("apple-touch-icon")) {
+      paintIconLink(link, href, type);
+      return;
+    }
+    if (link.getAttribute("sizes") === "32x32") {
+      paintIconLink(link, png32, "image/png");
+      return;
+    }
+    if (link.getAttribute("sizes") === "192x192") {
+      paintIconLink(link, href, type);
+      return;
+    }
+    paintIconLink(link, icoHref, "image/x-icon");
+  });
+  watchIconLinks();
+}
 
 function syncThemeBrowserAssets(
   colors: ThemeColors,
   logoUrl?: string | null,
 ): void {
   if (typeof document === "undefined") return;
-  const href =
-    logoUrl ||
-    `data:image/svg+xml;utf8,${encodeURIComponent(buildBrandLogoSvg(colors))}`;
-  let iconLink = document.querySelector<HTMLLinkElement>(
-    'link[rel="icon"][data-dynamic-theme="true"]',
-  );
-  if (!iconLink) {
-    iconLink = document.createElement("link");
-    iconLink.rel = "icon";
-    iconLink.setAttribute("data-dynamic-theme", "true");
-    document.head.appendChild(iconLink);
-  }
-  iconLink.type = logoUrl ? "image/png" : "image/svg+xml";
-  if (iconLink.href !== href) {
-    iconLink.href = href;
-  }
+  applyIconLinks(`/icon?v=${Date.now()}`, "image/png");
 
   void import("@/lib/notificationIcon").then((mod) => {
     void mod.syncNotificationIcon(colors, logoUrl);
@@ -105,7 +170,7 @@ function syncThemeBrowserAssets(
 export function applyStudioThemeToDom(
   colors: ThemeColors,
   logoUrl?: string | null,
-  options?: { immediateAssets?: boolean },
+  _options?: { immediateAssets?: boolean },
 ): void {
   if (typeof document === "undefined") return;
   const nextKey = `${colors.bg}|${colors.surface}|${colors.ink}|${colors.muted}|${colors.border}|${colors.accent}|${logoUrl ?? ""}`;
@@ -156,13 +221,5 @@ export function applyStudioThemeToDom(
     root.style.setProperty("--sidebar-ring", colors.accent);
   }
 
-  if (assetSyncTimer) clearTimeout(assetSyncTimer);
-  if (options?.immediateAssets) {
-    syncThemeBrowserAssets(colors, logoUrl);
-  } else {
-    assetSyncTimer = setTimeout(() => {
-      assetSyncTimer = null;
-      syncThemeBrowserAssets(colors, logoUrl);
-    }, 450);
-  }
+  syncThemeBrowserAssets(colors, logoUrl);
 }

@@ -1,26 +1,35 @@
-const NOTIFICATION_ICON = "/notification-icon.png";
 const THEMED_ICON = "/notification-icon-theme.png";
-const THEMED_ICON_VERSION = "/notification-icon-theme-version";
-const ICON_CACHE = "studio-notification-icon";
+const ICON_CACHE = "studio-notification-icon-v4";
+const DYNAMIC_ICON = "/icon";
+const DYNAMIC_BADGE = "/icons/32";
+const ICON_SIZE = 256;
+const BADGE_SIZE = 32;
 
 self.addEventListener("install", (event) => {
   event.waitUntil(self.skipWaiting());
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter(
+              (key) =>
+                key.startsWith("studio-notification-icon") && key !== ICON_CACHE,
+            )
+            .map((key) => caches.delete(key)),
+        ),
+      )
+      .then(() => self.clients.claim()),
+  );
 });
 
-self.addEventListener("fetch", (event) => {
-  const url = new URL(event.request.url);
-  if (event.request.method !== "GET" || url.pathname !== THEMED_ICON) return;
-  event.respondWith(
-    caches.open(ICON_CACHE).then(async (cache) => {
-      const cached = await cache.match(THEMED_ICON);
-      if (cached) return cached;
-      return fetch(NOTIFICATION_ICON);
-    }),
-  );
+self.addEventListener("message", (event) => {
+  if (event.data?.type !== "STUDIO_NOTIFICATION_ICON") return;
+  event.waitUntil(refreshThemedIcon());
 });
 
 function bytesToBase64(bytes) {
@@ -32,18 +41,112 @@ function bytesToBase64(bytes) {
   return btoa(binary);
 }
 
+async function blobToPngDataUrl(blob) {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  return `data:image/png;base64,${bytesToBase64(bytes)}`;
+}
+
+async function rasterizeToPng(response, size) {
+  const blob = await response.blob();
+  const type = blob.type || response.headers.get("content-type") || "";
+  try {
+    const bitmap = await createImageBitmap(blob);
+    const canvas = new OffscreenCanvas(size, size);
+    const ctx = canvas.getContext("2d");
+    const scale = Math.min(size / bitmap.width, size / bitmap.height);
+    const width = bitmap.width * scale;
+    const height = bitmap.height * scale;
+    ctx.drawImage(
+      bitmap,
+      (size - width) / 2,
+      (size - height) / 2,
+      width,
+      height,
+    );
+    bitmap.close();
+    return canvas.convertToBlob({ type: "image/png" });
+  } catch {
+    if (type.includes("png")) return blob;
+    throw new Error("icon-raster");
+  }
+}
+
+async function generatedIconResponse(path = DYNAMIC_ICON) {
+  const generated = await fetch(`${path}?v=${Date.now()}`, {
+    cache: "no-store",
+  });
+  if (!generated.ok) throw new Error("icon");
+  return generated;
+}
+
+async function refreshThemedIcon() {
+  try {
+    const generated = await generatedIconResponse();
+    const png = await rasterizeToPng(generated, ICON_SIZE);
+    const cache = await caches.open(ICON_CACHE);
+    await cache.put(
+      THEMED_ICON,
+      new Response(png, {
+        headers: { "Content-Type": "image/png", "Cache-Control": "no-store" },
+      }),
+    );
+    return png;
+  } catch {
+    return null;
+  }
+}
+
+self.addEventListener("fetch", (event) => {
+  const url = new URL(event.request.url);
+  if (event.request.method !== "GET" || url.pathname !== THEMED_ICON) return;
+  event.respondWith(
+    caches.open(ICON_CACHE).then(async (cache) => {
+      const cached = await cache.match(THEMED_ICON);
+      if (cached) return cached;
+      const live = await refreshThemedIcon();
+      if (live) {
+        return new Response(live, {
+          headers: { "Content-Type": "image/png", "Cache-Control": "no-store" },
+        });
+      }
+      return generatedIconResponse();
+    }),
+  );
+});
+
 async function notificationIconUrl() {
+  try {
+    const png = await refreshThemedIcon();
+    if (png) return blobToPngDataUrl(png);
+  } catch {
+    // Fall through to the cached studio icon.
+  }
   try {
     const cache = await caches.open(ICON_CACHE);
     const themed = await cache.match(THEMED_ICON);
-    if (themed) {
-      const bytes = new Uint8Array(await themed.arrayBuffer());
-      return `data:image/png;base64,${bytesToBase64(bytes)}`;
+    if (themed && (themed.headers.get("content-type") || "").includes("png")) {
+      return blobToPngDataUrl(await themed.blob());
     }
   } catch {
-    // Fall through to the static studio icon.
+    return undefined;
   }
-  return new URL(NOTIFICATION_ICON, self.location.origin).href;
+  return undefined;
+}
+
+async function notificationBadgeUrl() {
+  try {
+    const generated = await generatedIconResponse(DYNAMIC_BADGE);
+    const png = await rasterizeToPng(generated, BADGE_SIZE);
+    return blobToPngDataUrl(png);
+  } catch {
+    try {
+      const generated = await generatedIconResponse();
+      const png = await rasterizeToPng(generated, BADGE_SIZE);
+      return blobToPngDataUrl(png);
+    } catch {
+      return notificationIconUrl();
+    }
+  }
 }
 
 function asObject(value) {
@@ -88,13 +191,14 @@ self.addEventListener("push", (event) => {
   }
   const payload = readPushPayload(raw);
   event.waitUntil(
-    notificationIconUrl().then((icon) =>
-      self.registration.showNotification(payload.title, {
-        body: payload.body,
-        icon,
-        badge: icon,
-        data: payload.data,
-      }),
+    Promise.all([notificationIconUrl(), notificationBadgeUrl()]).then(
+      ([icon, badge]) =>
+        self.registration.showNotification(payload.title, {
+          body: payload.body,
+          icon: icon || badge,
+          badge: badge || icon,
+          data: payload.data,
+        }),
     ),
   );
 });
