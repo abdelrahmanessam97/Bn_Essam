@@ -24,7 +24,6 @@ import type {
 } from "./notifications.types.js";
 
 const BODY_PREVIEW_LENGTH = 140;
-const NOTIFICATION_ICON = "/notification-icon.png";
 
 function previewText(value: string): string {
   const text = value.trim();
@@ -112,7 +111,6 @@ async function deliverToDevices(
           type: notification.type,
           notificationId: notification.id,
           messageId: notification.messageId ?? "",
-          icon: NOTIFICATION_ICON,
           href: "/inbox",
         },
       },
