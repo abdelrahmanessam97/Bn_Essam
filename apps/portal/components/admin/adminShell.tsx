@@ -35,8 +35,7 @@ import { BrandLogo } from "@/components/shared/brandLogo";
 import { RemoteImage } from "@/components/shared/RemoteImage";
 import { FullPageLoader } from "@/components/shared/spinner";
 import { Input } from "@/components/ui/input";
-import { apiRequest, clearApiCache, invalidateApiCache, peekApiCache } from "@/lib/api";
-import { portfolioUrl } from "@/lib/config";
+import { apiRequest, clearApiCache, invalidateApiCache, peekApiCache } from "@/lib/useApi";
 import { registerAdminPush } from "@/lib/firebasePush";
 import {
   ALL_STUDIO_ITEMS,
@@ -55,6 +54,9 @@ import type {
   ProjectSummary,
   ThemeSettings,
 } from "@/types/api";
+
+const portfolioUrl =
+  process.env.NEXT_PUBLIC_PORTFOLIO_URL ?? "http://localhost:3001";
 
 const ICONS: Record<NavItem["icon"], typeof Home> = {
   home: Home,

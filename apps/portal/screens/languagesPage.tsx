@@ -30,10 +30,9 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
-import { apiRequest, applyFieldErrors } from "@/lib/api";
+import { apiRequest, applyFieldErrors, useApi } from "@/lib/useApi";
 import { languageSchema, type LanguageValues } from "@/lib/schemas";
 import { notifyError, notifySuccess } from "@/lib/toast";
-import { useRemote } from "@/lib/useRemote";
 import type {
   LanguageData,
   LanguageOption,
@@ -41,10 +40,10 @@ import type {
 } from "@/types/api";
 
 export function LanguagesPage() {
-  const list = useRemote<{ success: true; data: LanguageSummary[] }>(
+  const list = useApi<{ success: true; data: LanguageSummary[] }>(
     "/languages?page=1&limit=100",
   );
-  const options = useRemote<{ success: true; data: LanguageOption[] }>(
+  const options = useApi<{ success: true; data: LanguageOption[] }>(
     "/languages/options",
   );
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
@@ -479,7 +478,7 @@ function TranslationsEditor({
   direction: string;
 }) {
   const [version, setVersion] = useState(0);
-  const { data, loading, error, reload } = useRemote<{
+  const { data, loading, error, reload } = useApi<{
     success: true;
     data: LanguageData;
   }>(`/languages/${code}`);

@@ -18,7 +18,7 @@ import { PasswordInput } from "@/components/shared/passwordInput";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { apiRequest, applyFieldErrors } from "@/lib/api";
+import { apiRequest, applyFieldErrors } from "@/lib/useApi";
 import { loginSchema, type LoginValues } from "@/lib/schemas";
 import { notifyError, notifySuccess } from "@/lib/toast";
 import { useAuthStore } from "@/store/authStore";

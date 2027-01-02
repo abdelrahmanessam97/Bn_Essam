@@ -23,10 +23,9 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { apiRequest, applyFieldErrors } from "@/lib/api";
+import { apiRequest, applyFieldErrors, useApi } from "@/lib/useApi";
 import { projectSchema, type ProjectValues } from "@/lib/schemas";
 import { notifyError, notifySuccess } from "@/lib/toast";
-import { useRemote } from "@/lib/useRemote";
 import type { ProjectData, ProjectPhoto } from "@/types/api";
 
 interface ProjectsResponse {
@@ -122,7 +121,7 @@ function ProjectsLayoutSkeleton() {
 }
 
 export function ProjectsManager() {
-  const { data, loading, error, reload } = useRemote<ProjectsResponse>(
+  const { data, loading, error, reload } = useApi<ProjectsResponse>(
     "/projects?page=1&limit=100",
   );
   const [selectedId, setSelectedId] = useState<string | null>(null);

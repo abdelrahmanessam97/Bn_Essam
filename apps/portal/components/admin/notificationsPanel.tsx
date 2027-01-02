@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { MessageLogo } from "@/components/shared/messageLogo";
 import { Skeleton } from "@/components/ui/skeleton";
-import { apiRequest, peekApiCache } from "@/lib/api";
+import { apiRequest, peekApiCache } from "@/lib/useApi";
 import { notifyError, notifySuccess } from "@/lib/toast";
 import type { NotificationItem, Pagination } from "@/types/api";
 

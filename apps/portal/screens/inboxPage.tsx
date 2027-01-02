@@ -7,7 +7,7 @@ import { MessageLogo } from "@/components/shared/messageLogo";
 import { ErrorBanner, PageHeader } from "@/components/shared/pageHeader";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { apiRequest, peekApiCache } from "@/lib/api";
+import { apiRequest, peekApiCache } from "@/lib/useApi";
 import { notifyError, notifySuccess } from "@/lib/toast";
 import type { MessageData, Pagination } from "@/types/api";
 

@@ -3,7 +3,8 @@
 import { ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { BrandLogo } from "@/components/shared/brandLogo";
-import { portfolioUrl } from "@/lib/config";
+const portfolioUrl =
+  process.env.NEXT_PUBLIC_PORTFOLIO_URL ?? "http://localhost:3001";
 
 export function AdminFooter() {
   const year = new Date().getFullYear();

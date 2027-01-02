@@ -2,7 +2,7 @@
 
 import { getApps, initializeApp } from "firebase/app";
 import { getMessaging, getToken, isSupported, onMessage } from "firebase/messaging";
-import { apiRequest } from "@/lib/api";
+import { apiRequest } from "@/lib/useApi";
 import { syncNotificationIcon } from "@/lib/notificationIcon";
 import { dispatchNotificationEvent } from "@/lib/realtime";
 import { notifySuccess } from "@/lib/toast";
