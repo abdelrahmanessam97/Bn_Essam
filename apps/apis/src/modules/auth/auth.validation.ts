@@ -17,7 +17,7 @@ export const loginSchema = joi.object<LoginRequest>({
 
 export const refreshSchema = joi
   .object({
-    "x-refresh-token": joi.string().trim().min(1).required(),
+    "x-refresh-token": joi.string().trim().min(1).optional(),
   })
   .unknown(true);
 
