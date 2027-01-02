@@ -5,6 +5,7 @@ import {
   SiteContentModel,
   ThemeSettingsModel,
 } from "./models/index.js";
+import { websiteTranslations } from "../utils/i18n/website.js";
 
 async function seedContent(): Promise<void> {
   const exists = await SiteContentModel.exists({ key: "main" });
@@ -385,6 +386,7 @@ async function seedLanguages(): Promise<void> {
         aboutGreeting: "Hola.",
         heroWord1: "FRONT",
         heroWord1b: "END",
+        ...websiteTranslations.en,
       },
     },
     {
@@ -414,6 +416,7 @@ async function seedLanguages(): Promise<void> {
         aboutGreeting: "أهلاً.",
         heroWord1: "مطوّر",
         heroWord1b: "واجهات",
+        ...websiteTranslations.ar,
       },
     },
   ]);

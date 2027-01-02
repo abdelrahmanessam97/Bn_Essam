@@ -12,6 +12,8 @@ import {
   refreshTranslationCache,
   translate,
 } from "../../utils/i18n/index.js";
+import { websiteTranslations } from "../../utils/i18n/website.js";
+import { emitContentUpdated } from "../../sockets/index.js";
 import {
   AppError,
   asyncHandler,
@@ -83,7 +85,36 @@ function describeLanguage(code: string): Omit<LanguageOption, "added"> {
 
 async function loadEnglishCatalog(): Promise<Record<string, string>> {
   const english = await LanguageModel.findOne({ code: "en" }).lean();
-  return { ...englishMessages, ...(english?.translations ?? {}) };
+  return {
+    ...englishMessages,
+    ...websiteTranslations.en,
+    ...(english?.translations ?? {}),
+  };
+}
+
+async function autoTranslateMissing(
+  code: string,
+  current: Record<string, string>,
+): Promise<{ translations: Record<string, string>; warning?: string }> {
+  const target = resolveTranslatorCode(code);
+  if (!target) {
+    return {
+      translations: current,
+      warning: "errors.language.translateUnsupported",
+    };
+  }
+
+  try {
+    const missing = pickMissing(await loadEnglishCatalog(), current);
+    const automatic = await translateCatalog(missing, target);
+    return { translations: { ...current, ...automatic } };
+  } catch (error) {
+    console.error(`Automatic translation to "${code}" failed:`, error);
+    return {
+      translations: current,
+      warning: "errors.language.translateFailed",
+    };
+  }
 }
 
 function pickMissing(
@@ -228,22 +259,7 @@ export const createLanguage = asyncHandler(
       );
     }
 
-    // translate the English text that wasn't provided
-    let automatic: Record<string, string> = {};
-    let warning: string | undefined;
-    if (!target) {
-      warning = "errors.language.translateUnsupported";
-    } else {
-      try {
-        const missing = pickMissing(await loadEnglishCatalog(), provided);
-        automatic = await translateCatalog(missing, target);
-      } catch (error) {
-        console.error(`Automatic translation to "${code}" failed:`, error);
-        warning = "errors.language.translateFailed";
-      }
-    }
-
-    // create language
+    // create language first so a slow translator cannot drop the new record
     const defaults = describeLanguage(code);
     const doc = await LanguageModel.create({
       code,
@@ -251,14 +267,30 @@ export const createLanguage = asyncHandler(
       nativeName: input.nativeName ?? defaults.nativeName,
       direction: input.direction ?? defaults.direction,
       enabled: input.enabled ?? true,
-      translations: { ...provided, ...automatic },
+      translations: provided,
     });
 
+    const translated = await autoTranslateMissing(code, provided);
+    if (
+      Object.keys(translated.translations).length > Object.keys(provided).length
+    ) {
+      doc.translations = translated.translations;
+      doc.markModified("translations");
+      await doc.save();
+    }
+
     await refreshTranslationCache();
+    emitContentUpdated({
+      resource: "languages",
+      updatedAt: new Date().toISOString(),
+    });
     return res.status(201).json({
       success: true,
-      ...(warning && {
-        message: translate(req.language ?? getDefaultLanguage(), warning),
+      ...(translated.warning && {
+        message: translate(
+          req.language ?? getDefaultLanguage(),
+          translated.warning,
+        ),
       }),
       data: toLanguageData(doc),
     });
@@ -305,6 +337,10 @@ export const translateLanguage = asyncHandler(
     await doc.save();
 
     await refreshTranslationCache();
+    emitContentUpdated({
+      resource: "languages",
+      updatedAt: new Date().toISOString(),
+    });
     return res.status(200).json({
       success: true,
       message: `${Object.keys(added).length} translations added`,
@@ -338,6 +374,10 @@ export const updateLanguage = asyncHandler(
 
     await doc.save();
     await refreshTranslationCache();
+    emitContentUpdated({
+      resource: "languages",
+      updatedAt: new Date().toISOString(),
+    });
     return res.status(200).json({ success: true, data: toLanguageData(doc) });
   },
 );
@@ -360,6 +400,10 @@ export const deleteLanguage = asyncHandler(
     // delete language
     await doc.deleteOne();
     await refreshTranslationCache();
+    emitContentUpdated({
+      resource: "languages",
+      updatedAt: new Date().toISOString(),
+    });
     return res.status(200).json({
       success: true,
       message: `Language "${normalized}" deleted`,

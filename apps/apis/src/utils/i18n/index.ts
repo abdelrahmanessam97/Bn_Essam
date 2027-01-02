@@ -1,5 +1,6 @@
 import { LanguageModel } from "../../db/models/index.js";
 import { builtInMessages, englishMessages, type TranslationCatalog } from "./messages.js";
+import { websiteTranslations } from "./website.js";
 
 export { arabicMessages, builtInMessages, englishMessages } from "./messages.js";
 
@@ -67,6 +68,30 @@ export async function ensureTranslationCache(): Promise<void> {
   }
 }
 
+async function mergeCatalog(
+  code: string,
+  catalog: TranslationCatalog,
+): Promise<void> {
+  const doc = await LanguageModel.findOne({ code });
+  if (!doc) {
+    return;
+  }
+
+  const current = normalizeTranslations(doc.translations);
+  const missing: TranslationCatalog = {};
+  for (const [key, text] of Object.entries(catalog)) {
+    if (typeof current[key] !== "string" || current[key]?.trim() === "") {
+      missing[key] = text;
+    }
+  }
+
+  if (Object.keys(missing).length > 0) {
+    doc.translations = { ...current, ...missing };
+    doc.markModified("translations");
+    await doc.save();
+  }
+}
+
 export async function mergeBuiltInTranslations(): Promise<void> {
   for (const [code, catalog] of Object.entries(builtInMessages)) {
     const doc = await LanguageModel.findOne({ code });
@@ -102,6 +127,10 @@ export async function mergeBuiltInTranslations(): Promise<void> {
       doc.markModified("translations");
       await doc.save();
     }
+  }
+
+  for (const [code, catalog] of Object.entries(websiteTranslations)) {
+    await mergeCatalog(code, catalog);
   }
 
   await refreshTranslationCache();
