@@ -14,6 +14,10 @@ const SIZE_MAP = {
   lg: "size-14 rounded-2xl",
 } as const;
 
+const API_BASE = (
+  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000/api"
+).replace(/\/+$/, "");
+
 export function BrandLogo({
   size = "sm",
   colorsOverride,
@@ -139,6 +143,33 @@ export function BrandLogo({
   );
 }
 
+async function syncPublicStudioTheme() {
+  try {
+    const [themeResponse, mediaResponse] = await Promise.all([
+      fetch(`${API_BASE}/web/theme`),
+      fetch(`${API_BASE}/web/media?page=1&limit=1&kind=logo`),
+    ]);
+    if (themeResponse.ok) {
+      const payload = (await themeResponse.json()) as {
+        data?: { colors?: ThemeColors; activePreset?: string };
+      };
+      const colors = payload.data?.colors;
+      if (colors?.bg && colors.ink && colors.accent) {
+        useThemeStore.getState().setTheme(colors, payload.data?.activePreset);
+      }
+    }
+    if (mediaResponse.ok) {
+      const payload = (await mediaResponse.json()) as {
+        data?: Array<{ url?: string }>;
+      };
+      const url = payload.data?.[0]?.url;
+      useThemeStore.getState().setLogoUrl(url ? String(url) : null);
+    }
+  } catch {
+    // Keep the persisted theme when the public studio theme is unreachable.
+  }
+}
+
 export function ThemeBootstrap() {
   const colors = useThemeStore((state) => state.colors);
   const logoUrl = useThemeStore((state) => state.logoUrl);
@@ -147,6 +178,7 @@ export function ThemeBootstrap() {
     const apply = () => {
       const state = useThemeStore.getState();
       applyStudioThemeToDom(state.colors, state.logoUrl);
+      void syncPublicStudioTheme();
     };
     if (useThemeStore.persist.hasHydrated()) {
       apply();

@@ -1,10 +1,11 @@
 import { buildBrandLogoSvg } from "@/lib/themeDom";
 import type { ThemeColors } from "@/types/api";
 
-export const NOTIFICATION_ICON_CACHE = "studio-notification-icon";
+export const NOTIFICATION_ICON_CACHE = "studio-notification-icon-v4";
 export const NOTIFICATION_ICON_PATH = "/notification-icon-theme.png";
 const NOTIFICATION_ICON_VERSION_PATH = "/notification-icon-theme-version";
-const ICON_SIZE = 192;
+const NOTIFICATION_ICON_KEY_PATH = "/notification-icon-theme-key";
+const ICON_SIZE = 256;
 
 let lastKey = "";
 let inflight: Promise<void> | null = null;
@@ -38,6 +39,14 @@ function canvasBlob(canvas: HTMLCanvasElement): Promise<Blob> {
   });
 }
 
+function paintTile(
+  ctx: CanvasRenderingContext2D,
+  colors: ThemeColors,
+): void {
+  ctx.fillStyle = colors.bg || "#09090B";
+  ctx.fillRect(0, 0, ICON_SIZE, ICON_SIZE);
+}
+
 async function drawBrandIcon(colors: ThemeColors): Promise<Blob> {
   const svg = buildBrandLogoSvg(colors);
   const image = await loadImage(
@@ -48,6 +57,7 @@ async function drawBrandIcon(colors: ThemeColors): Promise<Blob> {
   canvas.height = ICON_SIZE;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("icon-canvas");
+  paintTile(ctx, colors);
   ctx.drawImage(image, 0, 0, ICON_SIZE, ICON_SIZE);
   return canvasBlob(canvas);
 }
@@ -62,17 +72,8 @@ async function drawUploadedLogo(
   canvas.height = ICON_SIZE;
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("icon-canvas");
-  const radius = 46;
-  ctx.fillStyle = colors.bg || "#09090B";
-  ctx.beginPath();
-  ctx.moveTo(radius, 0);
-  ctx.arcTo(ICON_SIZE, 0, ICON_SIZE, ICON_SIZE, radius);
-  ctx.arcTo(ICON_SIZE, ICON_SIZE, 0, ICON_SIZE, radius);
-  ctx.arcTo(0, ICON_SIZE, 0, 0, radius);
-  ctx.arcTo(0, 0, ICON_SIZE, 0, radius);
-  ctx.closePath();
-  ctx.fill();
-  const pad = 22;
+  paintTile(ctx, colors);
+  const pad = 28;
   const box = ICON_SIZE - pad * 2;
   const scale = Math.min(box / image.width, box / image.height);
   const width = image.width * scale;
@@ -98,7 +99,9 @@ async function renderNotificationIcon(
 async function ensureMessagingWorker(): Promise<void> {
   if (!("serviceWorker" in navigator)) return;
   try {
-    await navigator.serviceWorker.register("/firebase-messaging-sw.js", { updateViaCache: "none" });
+    await navigator.serviceWorker.register("/firebase-messaging-sw.js", {
+      updateViaCache: "none",
+    });
   } catch {
     // Push registration still continues through the existing Firebase path.
   }
@@ -142,6 +145,12 @@ export async function syncNotificationIcon(
           headers: { "Content-Type": "text/plain", "Cache-Control": "no-store" },
         }),
       );
+      await cache.put(
+        NOTIFICATION_ICON_KEY_PATH,
+        new Response(key, {
+          headers: { "Content-Type": "text/plain", "Cache-Control": "no-store" },
+        }),
+      );
       lastKey = key;
       await ensureMessagingWorker();
       const registration = await navigator.serviceWorker?.getRegistration(
@@ -150,6 +159,7 @@ export async function syncNotificationIcon(
       registration?.active?.postMessage({
         type: "STUDIO_NOTIFICATION_ICON",
         version,
+        key,
       });
     } catch {
       lastKey = "";
