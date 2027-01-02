@@ -45,9 +45,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { apiRequest } from "@/lib/api";
+import { apiRequest, useApi } from "@/lib/useApi";
 import { notifyError, notifySuccess } from "@/lib/toast";
-import { useRemote } from "@/lib/useRemote";
 import { useThemeStore } from "@/store/themeStore";
 import type { MediaData, MediaKind } from "@/types/api";
 
@@ -168,7 +167,7 @@ function BrandLogoCard() {
 }
 
 function ResumeCard() {
-  const { data, loading, error, reload } = useRemote<{
+  const { data, loading, error, reload } = useApi<{
     success: true;
     data: MediaData | null;
   }>("/media/resume");
@@ -259,7 +258,7 @@ function GalleryCard() {
   const [alt, setAlt] = useState("");
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const query = tab === "all" ? "" : `&kind=${tab}`;
-  const { data, loading, error, reload } = useRemote<{
+  const { data, loading, error, reload } = useApi<{
     success: true;
     data: MediaData[];
   }>(`/media?page=1&limit=100${query}`);

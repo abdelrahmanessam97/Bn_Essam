@@ -10,7 +10,7 @@ import {
   type SettingValues,
 } from "@/components/shared/settingsFields";
 import { Skeleton } from "@/components/ui/skeleton";
-import { apiRequest, applyFieldErrors } from "@/lib/api";
+import { apiRequest, applyFieldErrors } from "@/lib/useApi";
 import { notifyError, notifySuccess } from "@/lib/toast";
 
 function defaultForSpec(spec: SettingSpec): string | number | boolean {

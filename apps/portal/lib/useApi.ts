@@ -1,6 +1,10 @@
-import { apiBaseUrl } from "@/lib/config";
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
 import { useAuthStore } from "@/store/authStore";
 import type { ApiErrorBody, FieldError } from "@/types/api";
+
+const apiBaseUrl = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/+$/, "");
 
 export class ApiError extends Error {
   status: number;
@@ -45,8 +49,8 @@ const CACHE_ROOTS = [
   "/media",
 ];
 
-function adminUrl(path: string): string {
-  return `${apiBaseUrl.replace(/\/$/, "")}/admin${path}`;
+function apiUrl(path: string): string {
+  return `${apiBaseUrl}/admin${path}`;
 }
 
 function requestMethod(options: RequestOptions): string {
@@ -113,33 +117,7 @@ async function parseBody(response: Response): Promise<unknown> {
   }
 }
 
-async function refreshSession(): Promise<boolean> {
-  const refreshToken = useAuthStore.getState().refreshToken;
-  if (!refreshToken) return false;
-
-  const response = await fetch(adminUrl("/auth/refresh"), {
-    method: "POST",
-    headers: {
-      "Accept-Language": "en",
-      "X-Refresh-Token": refreshToken,
-    },
-  });
-  const body = (await parseBody(response)) as
-    | { success: true; data: { accessToken: string; refreshToken: string } }
-    | ApiErrorBody
-    | null;
-
-  if (!response.ok || !body || body.success !== true) {
-    useAuthStore.getState().clearSession();
-    clearApiCache();
-    return false;
-  }
-
-  useAuthStore.getState().setTokens(body.data.accessToken, body.data.refreshToken);
-  return true;
-}
-
-async function send(path: string, options: RequestOptions, retried: boolean): Promise<Response> {
+function buildHeaders(options: RequestOptions): Record<string, string> {
   const headers: Record<string, string> = {
     "Accept-Language": "en",
     ...(options.headers ?? {}),
@@ -151,12 +129,51 @@ async function send(path: string, options: RequestOptions, retried: boolean): Pr
   if (options.body !== undefined && !options.form) {
     headers["Content-Type"] = "application/json";
   }
+  return headers;
+}
+
+export async function refreshSession(): Promise<boolean> {
+  const refreshToken = useAuthStore.getState().refreshToken;
+  const headers: Record<string, string> = {
+    "Accept-Language": "en",
+  };
+  if (refreshToken) headers["X-Refresh-Token"] = refreshToken;
 
   let response: Response;
   try {
-    response = await fetch(adminUrl(path), {
-      method: options.method ?? "GET",
+    response = await fetch(apiUrl("/auth/refresh"), {
+      method: "POST",
+      credentials: "include",
       headers,
+    });
+  } catch {
+    return Boolean(useAuthStore.getState().accessToken);
+  }
+
+  const body = (await parseBody(response)) as
+    | { success: true; data: { accessToken: string; refreshToken: string } }
+    | ApiErrorBody
+    | null;
+
+  if (!response.ok || !body || body.success !== true) {
+    if (response.status === 401 || response.status === 403) {
+      useAuthStore.getState().clearSession();
+      clearApiCache();
+    }
+    return false;
+  }
+
+  useAuthStore.getState().setTokens(body.data.accessToken, body.data.refreshToken);
+  return true;
+}
+
+async function send(path: string, options: RequestOptions, retried: boolean): Promise<Response> {
+  let response: Response;
+  try {
+    response = await fetch(apiUrl(path), {
+      method: options.method ?? "GET",
+      credentials: "include",
+      headers: buildHeaders(options),
       body: options.form ?? (options.body !== undefined ? JSON.stringify(options.body) : undefined),
     });
   } catch {
@@ -169,6 +186,8 @@ async function send(path: string, options: RequestOptions, retried: boolean): Pr
     });
     const refreshed = await refreshInFlight;
     if (refreshed) return send(path, options, true);
+    useAuthStore.getState().clearSession();
+    clearApiCache();
   }
 
   return response;
@@ -235,4 +254,83 @@ export function applyFieldErrors(
     setError(item.field, { message: item.message });
   }
   return error.errors.length === 1 ? null : error.message;
+}
+
+interface RemoteState<T> {
+  data: T | null;
+  error: string | null;
+  loading: boolean;
+}
+
+function cachedState<T>(path: string | null): RemoteState<T> | null {
+  if (!path) return null;
+  const cached = peekApiCache<T>(path);
+  return cached === undefined ? null : { data: cached, error: null, loading: false };
+}
+
+export function useApi<T>(path: string | null) {
+  const hydrated = useAuthStore((state) => state.hydrated);
+  const accessToken = useAuthStore((state) => state.accessToken);
+  const [state, setState] = useState<RemoteState<T>>(
+    () => cachedState<T>(path) ?? { data: null, error: null, loading: true },
+  );
+  const [tick, setTick] = useState(0);
+
+  const cached = hydrated && accessToken ? cachedState<T>(path) : null;
+  const data = state.data ?? cached?.data ?? null;
+  const loading = Boolean(path) && !data && (state.loading || !hydrated || !accessToken);
+  const error = data ? null : state.error;
+
+  useEffect(() => {
+    if (!hydrated || !accessToken || !path) return;
+    let active = true;
+    if (tick === 0) {
+      const hit = peekApiCache<T>(path);
+      if (hit !== undefined) {
+        queueMicrotask(() => {
+          if (active) setState({ data: hit, error: null, loading: false });
+        });
+        return () => {
+          active = false;
+        };
+      }
+    }
+
+    if (tick === 0) {
+      queueMicrotask(() => {
+        if (active) {
+          setState((current) =>
+            current.data ? current : { data: null, error: null, loading: true },
+          );
+        }
+      });
+    }
+
+    apiRequest<T>(path, tick > 0 ? { cache: "reload" } : {})
+      .then((next) => {
+        if (active) setState({ data: next, error: null, loading: false });
+      })
+      .catch((reason: unknown) => {
+        if (!active) return;
+        setState((current) => ({
+          data: current.data,
+          error: reason instanceof Error ? reason.message : "Could not load this data.",
+          loading: false,
+        }));
+      });
+    return () => {
+      active = false;
+    };
+  }, [hydrated, accessToken, path, tick]);
+
+  const reload = useCallback(() => {
+    setState((current) => ({ ...current, loading: current.data ? false : true, error: null }));
+    setTick((value) => value + 1);
+  }, []);
+
+  const mutate = useCallback((updater: (current: T) => T) => {
+    setState((current) => (current.data ? { ...current, data: updater(current.data) } : current));
+  }, []);
+
+  return { data, error, loading, reload, mutate };
 }

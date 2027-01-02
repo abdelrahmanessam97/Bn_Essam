@@ -19,9 +19,8 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { apiRequest, applyFieldErrors } from "@/lib/api";
+import { apiRequest, applyFieldErrors, useApi } from "@/lib/useApi";
 import { notifyError, notifySuccess } from "@/lib/toast";
-import { useRemote } from "@/lib/useRemote";
 import type { CapabilityItem, ContentSection, SiteContent } from "@/types/api";
 
 type Source = "section" | "text" | "link";
@@ -306,7 +305,7 @@ export function SectionEditorPage({
   sectionId: string;
   label: string;
 }) {
-  const { data, loading, error, reload } = useRemote<{
+  const { data, loading, error, reload } = useApi<{
     success: true;
     data: SiteContent;
   }>("/content");

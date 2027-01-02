@@ -28,7 +28,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import { apiRequest, applyFieldErrors } from "@/lib/api";
+import { apiRequest, applyFieldErrors, useApi } from "@/lib/useApi";
 import { themeColorsSchema } from "@/lib/schemas";
 import {
   applyStudioThemeToDom,
@@ -36,7 +36,6 @@ import {
   parseRgb,
 } from "@/lib/themeDom";
 import { notifyError, notifySuccess } from "@/lib/toast";
-import { useRemote } from "@/lib/useRemote";
 import { useThemeStore } from "@/store/themeStore";
 import type { ThemeColors, ThemeSettings } from "@/types/api";
 
@@ -140,7 +139,7 @@ const ColorPickerSwatch = memo(function ColorPickerSwatch({
 });
 
 export function ColorsPage() {
-  const { data, loading, error, reload, mutate } = useRemote<{
+  const { data, loading, error, reload, mutate } = useApi<{
     success: true;
     data: ThemeSettings;
   }>("/theme");

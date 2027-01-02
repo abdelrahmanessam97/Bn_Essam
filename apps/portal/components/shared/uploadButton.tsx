@@ -2,7 +2,7 @@
 
 import { Loader2, Upload } from "lucide-react";
 import { useId, useRef, useState } from "react";
-import { apiRequest } from "@/lib/api";
+import { apiRequest } from "@/lib/useApi";
 import { notifyError, notifySuccess } from "@/lib/toast";
 import type { MediaData, MediaKind } from "@/types/api";
 

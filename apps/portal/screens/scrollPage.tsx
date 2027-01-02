@@ -6,7 +6,7 @@ import {
   ThemeGroupCard,
   ThemeGroupSkeletonCard,
 } from "@/components/shared/themeGroupCard";
-import { useRemote } from "@/lib/useRemote";
+import { useApi } from "@/lib/useApi";
 import type { ThemeSettings } from "@/types/api";
 
 const SCROLL_SPECS: SettingSpec[] = [
@@ -42,7 +42,7 @@ const SCENE_SPECS: SettingSpec[] = [
 ];
 
 export function ScrollPage() {
-  const { data, loading, error, reload } = useRemote<{
+  const { data, loading, error, reload } = useApi<{
     success: true;
     data: ThemeSettings;
   }>("/theme");

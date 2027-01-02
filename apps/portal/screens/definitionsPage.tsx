@@ -16,14 +16,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
-import { apiRequest, applyFieldErrors } from "@/lib/api";
+import { apiRequest, applyFieldErrors, useApi } from "@/lib/useApi";
 import { definitionSchema, type DefinitionValues } from "@/lib/schemas";
 import { notifyError, notifySuccess } from "@/lib/toast";
-import { useRemote } from "@/lib/useRemote";
 import type { DefinitionData } from "@/types/api";
 
 export function DefinitionsPage() {
-  const { data, loading, error, reload } = useRemote<{
+  const { data, loading, error, reload } = useApi<{
     success: true;
     data: DefinitionData[];
   }>("/definitions?page=1&limit=100");

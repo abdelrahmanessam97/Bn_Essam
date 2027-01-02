@@ -18,9 +18,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import { apiRequest } from "@/lib/api";
+import { apiRequest, useApi } from "@/lib/useApi";
 import { notifyError, notifySuccess } from "@/lib/toast";
-import { useRemote } from "@/lib/useRemote";
 import type { SiteContent, ThemeSettings } from "@/types/api";
 
 const MOTION_SPECS: SettingSpec[] = [
@@ -40,8 +39,8 @@ const MOTION_SPECS: SettingSpec[] = [
 ];
 
 export function MotionPage() {
-  const theme = useRemote<{ success: true; data: ThemeSettings }>("/theme");
-  const content = useRemote<{ success: true; data: SiteContent }>("/content");
+  const theme = useApi<{ success: true; data: ThemeSettings }>("/theme");
+  const content = useApi<{ success: true; data: SiteContent }>("/content");
 
   const failure = theme.error ?? content.error;
   if (failure && !theme.loading && !content.loading && (!theme.data || !content.data)) {

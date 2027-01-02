@@ -27,7 +27,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { apiRequest, peekApiCache } from "@/lib/api";
+import { apiRequest, peekApiCache } from "@/lib/useApi";
 import { useAuthStore } from "@/store/authStore";
 import type {
   LanguageSummary,

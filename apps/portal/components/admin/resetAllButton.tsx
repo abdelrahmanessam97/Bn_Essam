@@ -13,7 +13,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { apiRequest, clearApiCache } from "@/lib/api";
+import { apiRequest, clearApiCache } from "@/lib/useApi";
 import { notifyError, notifySuccess } from "@/lib/toast";
 import { useThemeStore } from "@/store/themeStore";
 import type { ThemeSettings } from "@/types/api";
