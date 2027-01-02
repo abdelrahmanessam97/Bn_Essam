@@ -317,11 +317,29 @@ function AddLanguageCard({
   async function onSubmit(values: LanguageValues) {
     setFormError(null);
     try {
-      await apiRequest("/languages", {
+      const created = await apiRequest<{
+        success: true;
+        message?: string;
+        data: { translations?: Record<string, string> };
+      }>("/languages", {
         method: "POST",
         body: { ...values, code: values.code.toLowerCase() },
       });
-      notifySuccess("Language added", values.name);
+      const translatedCount = Object.values(
+        created.data.translations ?? {},
+      ).filter((text) => text.trim()).length;
+      if (translatedCount === 0) {
+        await apiRequest(`/languages/${values.code.toLowerCase()}/translate`, {
+          method: "POST",
+        });
+      }
+      notifySuccess(
+        "Language added",
+        created.message ||
+          (translatedCount > 0
+            ? `${values.name} · ${translatedCount} translations`
+            : `${values.name} · translations generated`),
+      );
       form.reset();
       setQuickCode("");
       onAdded(values.code.toLowerCase());
@@ -419,7 +437,9 @@ function AddLanguageCard({
           {!form.formState.isSubmitting ? (
             <Plus className="size-4" aria-hidden="true" />
           ) : null}
-          {form.formState.isSubmitting ? "Adding…" : "Add language"}
+          {form.formState.isSubmitting
+            ? "Adding and translating…"
+            : "Add language"}
         </Button>
       </form>
     </Card>
